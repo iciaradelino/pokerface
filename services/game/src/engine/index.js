@@ -9,6 +9,7 @@ export {
   createTable,
   sitDown,
   standUp,
+  setShowCards,
   startNextHand,
   act,
   actOnTimeout,
