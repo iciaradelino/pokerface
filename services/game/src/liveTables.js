@@ -79,7 +79,7 @@ export function createLiveTables({
       pendingHandId: null,
       nextHandTimer: null,
       retryTimer: null,
-      turn: null, // { handNumber, playerId, endsAt, timer } for the player whose turn it is
+      turn: null, // { handNumber, phase, playerId, endsAt, timer } for the player whose turn it is
     };
     live.set(id, entry);
     scheduleNextHand(entry);
@@ -109,12 +109,21 @@ export function createLiveTables({
     await afterChange(entry);
   }
 
-  // Starts the turn timer when the turn passes to someone else. A change that keeps the same
-  // player to act (e.g. someone joining mid-hand) leaves their timer running.
+  // Starts the turn timer when the turn passes to someone else or to a new street: the player
+  // who closes one street can be the first to act on the next (heads-up the big blind is), and
+  // they get a fresh timer too. A change that keeps the same player to act on the same street
+  // (e.g. someone joining mid-hand) leaves their timer running.
   function updateTurnTimer(entry) {
     const playerId = playerToAct(entry.game);
     const handNumber = entry.game.handNumber;
-    if (entry.turn && entry.turn.playerId === playerId && entry.turn.handNumber === handNumber)
+    const phase = entry.game.hand?.phase ?? null;
+    const { turn } = entry;
+    if (
+      turn &&
+      turn.playerId === playerId &&
+      turn.handNumber === handNumber &&
+      turn.phase === phase
+    )
       return;
     clearTimeout(entry.turn?.timer);
     entry.turn = null;
@@ -124,6 +133,7 @@ export function createLiveTables({
     }, turnMs);
     entry.turn = {
       handNumber,
+      phase,
       playerId,
       endsAt: new Date(Date.now() + turnMs).toISOString(),
       timer,
