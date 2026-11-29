@@ -144,8 +144,9 @@
   /* Green for every gesture: the label next to it says which one */
   stroke: var(--color-lime);
   stroke-linecap: round;
-  /* Eases between camera frames; short, so the ring never trails the gesture */
-  transition: stroke-dashoffset 0.1s linear;
+  /* No transition: the ring is redrawn on every camera frame. A transition restarted on every frame
+     while MediaPipe keeps the page busy never got going, so the ring sat empty until the action
+     had fired and only then caught up. */
 }
 
 @media (max-width: 640px) {
