@@ -170,8 +170,9 @@ describe('live updates', () => {
     expect(anaCards).not.toEqual(benCards);
     // Nobody ever receives another player's private message or cards.
     expect(anaWs.messages.every((m) => m.type !== 'private' || m.playerId === ana)).toBe(true);
+    // Search with the quotes: a bare "Ac" also matches inside "lastAction".
     expect(JSON.stringify(anaWs.messages.filter((m) => m.type === 'state'))).not.toContain(
-      benCards[0],
+      `"${benCards[0]}"`,
     );
     expect(last(anaWs, 'state').timerEndsAt).toEqual(expect.any(String));
   });
