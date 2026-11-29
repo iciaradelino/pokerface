@@ -373,15 +373,6 @@ export function TablePage() {
                         : 'The next hand starts soon'}
                   </p>
                 )}
-                {canDeal && state && state.seats.length >= 2 && (
-                  <Button
-                    variant="lime"
-                    disabled={dealing}
-                    onClick={() => changeDealing(() => gameApi.nextHand(code, playerId))}
-                  >
-                    Next hand
-                  </Button>
-                )}
               </div>
 
               {state &&
@@ -461,6 +452,14 @@ export function TablePage() {
               onPlayerGone={startOver}
               open={buttonsOpen}
               onToggle={() => setButtonsChoice(!buttonsOpen)}
+              nextHand={
+                canDeal && state && state.seats.length >= 2
+                  ? {
+                      disabled: dealing,
+                      onClick: () => changeDealing(() => gameApi.nextHand(code, playerId)),
+                    }
+                  : null
+              }
             />
           )}
         </div>

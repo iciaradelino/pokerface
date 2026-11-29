@@ -28,6 +28,8 @@ function useSecondsLeft(timerEndsAt) {
  * (open / onToggle, kept by the table page) to make gestures the main way to play; the turn and
  * the clock stay visible either way. Remounted (via `key`) on every new turn, so the raise amount
  * starts at the minimum. Gestures (Ali) send the same actions through gameApi.act.
+ * nextHand ({ onClick, disabled }, or null) shows the Next hand button when the table waits for
+ * one: here rather than on the felt, where it would cover your own seat.
  */
 export function ActionBar({
   code,
@@ -40,6 +42,7 @@ export function ActionBar({
   onPlayerGone,
   open = true,
   onToggle,
+  nextHand = null,
 }) {
   const sliderId = useId();
   const buttonsId = useId();
@@ -106,6 +109,16 @@ export function ActionBar({
           </p>
         </div>
 
+        {nextHand && (
+          <Button
+            variant="lime"
+            className="action-bar__next"
+            disabled={nextHand.disabled}
+            onClick={nextHand.onClick}
+          >
+            Next hand
+          </Button>
+        )}
         {onToggle && (
           <button
             type="button"
