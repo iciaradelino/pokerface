@@ -151,7 +151,11 @@ export function startNextHand(previous, options = {}) {
   table.handNumber += 1;
   table.hand = startHand(
     {
-      players: ready.map((i) => ({ id: table.seats[i].id, stack: table.seats[i].stack })),
+      players: ready.map((i) => ({
+        id: table.seats[i].id,
+        stack: table.seats[i].stack,
+        showCards: table.seats[i].showCards !== false,
+      })),
       buttonIndex: ready.indexOf(table.buttonSeat),
       smallBlind: table.config.smallBlind,
       bigBlind: table.config.bigBlind,
@@ -161,6 +165,26 @@ export function startNextHand(previous, options = {}) {
   );
   // A hand can end at once, e.g. when the blinds put every player all-in.
   return settle(table);
+}
+
+/**
+ * Whether a player shows their cards when they lose at showdown (true, the default) or hides them
+ * ("mucks", false). It applies to the current hand if it has not ended yet, and to every later
+ * hand. A player who wins a pot someone else could also win always shows.
+ */
+export function setShowCards(previous, playerId, show) {
+  const seat = seatIndexOf(previous, playerId);
+  if (seat < 0) throw new EngineError(ErrorCode.UNKNOWN_PLAYER, 'This player is not at the table');
+  if (typeof show !== 'boolean') {
+    throw new EngineError(ErrorCode.INVALID_ACTION, 'show must be true or false');
+  }
+  const table = structuredClone(previous);
+  table.seats[seat].showCards = show;
+  const player = isHandInProgress(table)
+    ? table.hand.players.find((p) => p.id === playerId)
+    : undefined;
+  if (player) player.showCards = show;
+  return table;
 }
 
 function requireHand(table) {

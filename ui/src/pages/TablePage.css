@@ -59,7 +59,8 @@
 }
 
 .table-bar__me {
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: var(--space-3);
 }
 
@@ -470,6 +471,14 @@
   color: var(--color-on-lime);
 }
 
+/* What the player has put in during the whole hand, quieter than the note above it */
+.seat__invested {
+  color: var(--color-on-dark-muted);
+  font-size: var(--text-caption);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 /* Revealed cards above a tile; your own cards are bigger and overlap the felt */
 .seat__cards {
   display: flex;
@@ -567,8 +576,14 @@
   gap: var(--space-4);
 }
 
-.action-bar__toggle {
+.action-bar__toggle,
+.action-bar__next {
   flex-shrink: 0;
+}
+
+/* Next hand sits beside the buttons' toggle, pushed to the right with it */
+.action-bar__next {
+  margin-left: auto;
 }
 
 /* Raise picker beside the buttons when there is room, under them when not */
@@ -696,6 +711,15 @@
   .table-bar {
     flex-wrap: wrap;
     padding: var(--space-3) var(--space-4);
+  }
+
+  .table-bar__me {
+    justify-content: flex-start;
+    gap: var(--space-2);
+  }
+
+  .table-bar__me .btn {
+    padding-inline: var(--space-3);
   }
 
   .table-bar__title,
@@ -852,4 +876,12 @@
   background: var(--color-lime);
   color: var(--color-on-lime);
   animation: result-pop 520ms var(--ease-out) both;
+}
+
+.table-end {
+  padding: var(--space-5);
+}
+
+.table-end h2 {
+  font-size: var(--text-section);
 }

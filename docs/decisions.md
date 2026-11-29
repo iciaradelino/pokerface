@@ -69,7 +69,7 @@ The core of Pokerface is No-Limit Texas Hold'em for 2 to 6 players. The rules ar
 - The rules are tested without a server or database: unit tests for every rule, fixed decks that deal known cards, and random play of hundreds of hands that checks that chips are never created or lost and that no message ever contains another player's hole cards. Engine coverage is about 96%, which keeps the game service above 70%.
 - Only `messages.js` knows the §6 formats. If they change, one file changes and the engine does not.
 - The table is a plain object in memory, so a hand in progress is lost if the container scales to zero (see the architecture decision).
-- Simplifications for the MVP: the dealer button moves to the next player with chips, and all remaining hands are shown at showdown (no hiding a losing hand).
+- Simplification for the MVP: the dealer button moves to the next player with chips. At first every remaining hand was also shown at showdown; after playtesting we added the choice to hide a losing hand ("muck"), while the winner of a contested pot still always shows, as in real poker.
 
 
 ## Game service architecture: live tables, HTTP and WebSocket
@@ -167,3 +167,24 @@ We use Bicep and GitHub Actions. After CI passes on `main`, the deploy job publi
 ### Consequences
 
 The two images must be public so Container Apps can pull them without a registry password. SQL credentials live in GitHub and Azure secrets. The first deployment needs the professor's identity setup and an explicit repository opt-in. Deployments fail if either backend does not report the expected version or the live UI cannot be reached before the smoke test times out.
+
+---
+
+## Monitoring and game action SLO
+
+### Context
+
+We need to see real request load, server errors and response times on Azure, and measure whether poker actions respond quickly enough during play.
+
+### Decision
+
+We query the JSON request logs that both Container Apps already write to Log Analytics. A shared Azure Workbook shows the last 24 hours by service. A saved query measures whether 99% of eligible game actions return 2xx in under 300 ms over seven days. A 5xx counts as a failure; a 4xx does not count toward the target. Health checks, preflights and WebSocket upgrades are excluded from the HTTP dashboard.
+
+### Alternatives considered
+
+- Platform metrics give us broad traffic and latency numbers, but don't isolate the poker action route.
+- A separate monitoring service would add another system to deploy when the existing workspace already receives these logs.
+
+### Consequences
+
+Bicep deploys the shared workbook and saved query with the workspace. The SLO measures server response time for requests that reach the app; it doesn't measure browser or network latency, or requests that Azure rejects before they reach the container. A window with no eligible requests reports **No data**. We verify the workbook after the first live playtest.

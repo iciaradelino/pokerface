@@ -176,10 +176,12 @@ Individual grades can move by up to ±30%, based on contribution statements and 
 ## 6. Shared contracts (tell the affected owners before changing one)
 
 - **Action:** `POST /tables/:id/actions {playerId, action: check|call|fold|raise|allin, amount?}` → `200` + new state, or `409` if illegal or not your turn.
-- **Public state (WS):** `{type:"state", stage, board, pots, dealer, currentPlayer, timerEndsAt, seats:[{playerId, name, stack, bet, status}]}`
-- **Private state (WS):** `{type:"private", holeCards, legalActions, minRaise, maxRaise}`
-- **Signaling (WS):** `{type:"signal", from, to, data}`
+- **Public state (WS):** `{type:"state", stage, paused, board, pots, dealer, currentPlayer, timerEndsAt, seats:[{playerId, name, stack, bet, invested, status, lastAction}]}` (`bet` is the chips put in during the current betting round; `invested` is everything the player has put in during the hand, whatever the round; `lastAction` is `{type, amount, to}` with the player's last move in the current betting round, or `null`)
+- **Private state (WS):** `{type:"private", holeCards, legalActions, toCall, minRaise, maxRaise, showCards}` (`showCards` is the player's own choice to show their cards if they lose at showdown)
+- **Show cards:** any seated player sets `POST /tables/:id/show-cards {playerId, show}` (`403` if not seated). With `show` false, a player who loses at showdown keeps their cards hidden ("mucks"); the winner of a pot someone else could also win always shows. Default `true`; kept in memory, so a restart goes back to showing.
+- **Video (WS):** The server sends `{type:"video-peers", peers:{[playerId]:connectionId}}` for admitted sockets. Clients send `{type:"signal", to, toConnection, data}`. The relay adds `from` and `fromConnection`. When a player reconnects, only their new connection receives video signals.
 - **Gestures → UI:** `onProgress(action, 0..1)`, `onRaiseAmount(n)`, `onFire(action, amount?)`
+- **Next hand:** the public state has `autoNext` (true: the next hand is dealt by itself). The creator sets it with `POST /tables/:id/auto-deal {playerId, autoDeal}` (`403` for anyone else). With it off, any seated player asks for the next hand with `POST /tables/:id/next-hand {playerId}` (`409` while a hand is being played or when it cannot start). It is kept in memory: a restart goes back to dealing by itself.
 - **`game` → `players`:** `GET /players/:id`, `POST /players/:id/results {handId, delta}`. `handId` lets `players` ignore a result it already saved, so retries are safe.
 
 ## 7. Repo layout

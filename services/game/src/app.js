@@ -142,6 +142,14 @@ export function createApp({
           return sendError(response, 404, 'NOT_FOUND', 'Table not found');
         if (result.status === 'full')
           return sendError(response, 409, 'TABLE_FULL', 'This table is full');
+        if (result.status === 'kicked') {
+          return sendError(
+            response,
+            403,
+            'KICKED',
+            'The host removed you from this table. Ask them to let you back in',
+          );
+        }
         if (result.status === 'chip_limit') {
           return sendError(
             response,
@@ -252,6 +260,74 @@ export function createApp({
     );
   }
 
+  // POST /tables/:id/show-cards { playerId, show: boolean }. Any seated player, for themselves:
+  // whether to show their cards when they lose at showdown. A winner always shows.
+  app.post(
+    '/tables/:id/show-cards',
+    withTableId(
+      route(async (request, response) => {
+        const { value, error } = validateJoinInput(request.body);
+        if (error) return sendError(response, 400, 'INVALID_INPUT', error);
+        if (typeof request.body.show !== 'boolean') {
+          return sendError(response, 400, 'INVALID_INPUT', 'show must be true or false');
+        }
+        const { status } = await live.setShowCards(
+          request.tableId,
+          value.playerId,
+          request.body.show,
+        );
+        if (status === 'not_found') return sendError(response, 404, 'NOT_FOUND', 'Table not found');
+        if (status === 'not_seated') {
+          return sendError(response, 403, 'NOT_SEATED', 'You are not at this table');
+        }
+        response.json({ showCards: request.body.show });
+      }),
+    ),
+  );
+
+  // POST /tables/:id/auto-deal { playerId, autoDeal: boolean }. Only the creator. With autoDeal
+  // false, the next hand waits until a player asks for it with /next-hand.
+  app.post(
+    '/tables/:id/auto-deal',
+    withTableId(
+      route(async (request, response) => {
+        if (!(await creatorTable(request, response, request.body?.playerId))) return;
+        if (typeof request.body.autoDeal !== 'boolean') {
+          return sendError(response, 400, 'INVALID_INPUT', 'autoDeal must be true or false');
+        }
+        if (!(await live.setAutoNext(request.tableId, request.body.autoDeal))) {
+          return sendError(response, 404, 'NOT_FOUND', 'Table not found');
+        }
+        response.json({ autoDeal: request.body.autoDeal });
+      }),
+    ),
+  );
+
+  // POST /tables/:id/next-hand { playerId }. Any seated player asks for the next hand to be
+  // dealt now, instead of waiting for it. 409 while a hand is being played or when it cannot
+  // start yet.
+  app.post(
+    '/tables/:id/next-hand',
+    withTableId(
+      route(async (request, response) => {
+        const { value, error } = validateJoinInput(request.body);
+        if (error) return sendError(response, 400, 'INVALID_INPUT', error);
+        const { status } = await live.dealNext(request.tableId, value.playerId);
+        if (status === 'not_found') return sendError(response, 404, 'NOT_FOUND', 'Table not found');
+        if (status === 'not_seated') {
+          return sendError(response, 403, 'NOT_SEATED', 'You are not at this table');
+        }
+        if (status === 'hand_in_progress') {
+          return sendError(response, 409, 'HAND_IN_PROGRESS', 'A hand is already being played');
+        }
+        if (status === 'not_ready') {
+          return sendError(response, 409, 'NOT_READY', 'The next hand cannot start yet');
+        }
+        response.json({ started: true });
+      }),
+    ),
+  );
+
   // DELETE /tables/:id?playerId=... Not while a hand is being played: pause the table, let the
   // hand finish, then delete it. Not while its results are still on their way to the players
   // service either, since deleting the table would delete them too.
@@ -279,6 +355,56 @@ export function createApp({
         }
         if (status === 'not_found') return sendError(response, 404, 'NOT_FOUND', 'Table not found');
         response.status(204).end();
+      }),
+    ),
+  );
+
+  // The creator removes a player: { playerId (the creator), targetId }. The player is folded if a
+  // hand is being played and cannot join again until the creator lets them back in.
+  app.post(
+    '/tables/:id/kick',
+    withTableId(
+      route(async (request, response) => {
+        if (!(await creatorTable(request, response, request.body?.playerId))) return;
+        const targetId = request.body?.targetId;
+        if (!isUuid(targetId)) {
+          return sendError(response, 400, 'INVALID_INPUT', 'targetId must be a UUID');
+        }
+        if (targetId.toLowerCase() === request.body.playerId.toLowerCase()) {
+          return sendError(response, 400, 'INVALID_INPUT', 'You cannot remove yourself');
+        }
+        const { status } = await live.kick(request.tableId, targetId.toLowerCase());
+        if (status === 'not_found') return sendError(response, 404, 'NOT_FOUND', 'Table not found');
+        if (status === 'not_seated') {
+          return sendError(response, 404, 'NOT_SEATED', 'That player is not at this table');
+        }
+        response.json({
+          leftNow: status === 'left',
+          table: await tables.getTable(request.tableId),
+        });
+      }),
+    ),
+  );
+
+  // The creator lets a removed player join again: { playerId (the creator), targetId }.
+  app.post(
+    '/tables/:id/readmit',
+    withTableId(
+      route(async (request, response) => {
+        if (!(await creatorTable(request, response, request.body?.playerId))) return;
+        const targetId = request.body?.targetId;
+        if (!isUuid(targetId)) {
+          return sendError(response, 400, 'INVALID_INPUT', 'targetId must be a UUID');
+        }
+        if (!(await tables.readmitPlayer(request.tableId, targetId.toLowerCase()))) {
+          return sendError(
+            response,
+            404,
+            'NOT_FOUND',
+            'That player was not removed from this table',
+          );
+        }
+        response.json(await tables.getTable(request.tableId));
       }),
     ),
   );

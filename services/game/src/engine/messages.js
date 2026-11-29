@@ -71,6 +71,32 @@ function seatStatus(table, seat) {
   return 'active';
 }
 
+const MOVES = new Set([
+  ActionType.FOLD,
+  ActionType.CHECK,
+  ActionType.CALL,
+  ActionType.RAISE,
+  ActionType.ALL_IN,
+  'leave',
+]);
+
+/**
+ * What each player did in the current betting round, for the table to show next to their seat:
+ * { playerId -> { type, amount, to } } with `amount` the chips added by that move and `to` the
+ * player's total bet in the round afterwards. Blinds are not moves. A new round starts empty;
+ * when the hand is over it keeps the moves of the last round.
+ */
+function movesThisRound(hand) {
+  const moves = new Map();
+  if (hand === null) return moves;
+  const phase = hand.phase === Phase.COMPLETE ? hand.actions.at(-1)?.phase : hand.phase;
+  for (const action of hand.actions) {
+    if (action.phase !== phase || !MOVES.has(action.type)) continue;
+    moves.set(action.playerId, { type: action.type, amount: action.amount, to: action.to });
+  }
+  return moves;
+}
+
 /**
  * Main pot and side pots of the chips bet so far, each with who can still win it.
  *
@@ -119,13 +145,15 @@ function publicResult(result) {
  * except the ones revealed at showdown (in `result.revealed`).
  *
  * @param {object} table engine table
- * @param {{ timerEndsAt?: string | null }} [options] when the current turn times out (ISO time),
- *   set by the game service's turn timer
+ * @param {{ timerEndsAt?: string | null, paused?: boolean, autoNext?: boolean }} [options]
+ *   current turn deadline (ISO time), whether the game service has paused dealing new hands, and
+ *   whether the next hand is dealt by itself (false: someone has to ask for it)
  */
-export function publicState(table, { timerEndsAt = null } = {}) {
+export function publicState(table, { timerEndsAt = null, paused = false, autoNext = true } = {}) {
   const hand = table.hand;
   const live = isHandInProgress(table);
   const handPlayers = new Map((hand?.players ?? []).map((p) => [p.id, p]));
+  const moves = movesThisRound(hand);
 
   let pots = [];
   if (hand !== null) {
@@ -136,6 +164,8 @@ export function publicState(table, { timerEndsAt = null } = {}) {
 
   return {
     type: 'state',
+    paused,
+    autoNext,
     handNumber: table.handNumber,
     stage: hand === null ? 'waiting' : hand.phase,
     board: hand === null ? [] : [...hand.board],
@@ -153,7 +183,11 @@ export function publicState(table, { timerEndsAt = null } = {}) {
           name: seat.name,
           stack: player ? player.stack : seat.stack,
           bet: player ? player.streetBet : 0,
+          // Everything this player has put in during the hand, whatever the round (`bet` is
+          // only the current round). It stays until the next hand starts.
+          invested: handPlayers.get(seat.id)?.totalBet ?? 0,
           status: seatStatus(table, seat),
+          lastAction: moves.get(seat.id) ?? null,
         },
       ];
     }),
@@ -176,6 +210,7 @@ export function privateState(table, playerId) {
     toCall: legal ? legal.toCall : 0,
     minRaise: legal ? legal.minRaiseTo : null,
     maxRaise: legal ? legal.maxRaiseTo : null,
+    showCards: table.seats.find((seat) => seat?.id === playerId)?.showCards !== false,
   };
 }
 

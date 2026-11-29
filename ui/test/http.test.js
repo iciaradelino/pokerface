@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, request } from '../src/api/http.js';
 import { playersApi } from '../src/api/playersApi.js';
 import { gameApi } from '../src/api/gameApi.js';
+import { config } from '../src/config.js';
 
 function mockFetch(impl) {
   const fn = vi.fn(impl);
@@ -16,7 +17,12 @@ function jsonResponse(status, body) {
   });
 }
 
-afterEach(() => vi.unstubAllGlobals());
+const startupTimeoutMs = config.startupTimeoutMs;
+afterEach(() => {
+  config.startupTimeoutMs = startupTimeoutMs;
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe('request', () => {
   it('sends JSON and returns the parsed body', async () => {
@@ -98,5 +104,67 @@ describe('API paths', () => {
     await gameApi.join('a/b', 'p1');
     expect(fetch.mock.calls[0][0]).toBe('http://localhost:3002/tables/a%2Fb/join');
     expect(gameApi.socketUrl('t1', 'p 1')).toBe('ws://localhost:3002/tables/t1/ws?playerId=p%201');
+  });
+});
+
+describe('Azure startup', () => {
+  it('waits for both services before creating a table', async () => {
+    config.startupTimeoutMs = 120_000;
+    let ready;
+    const gameReady = new Promise((resolve) => {
+      ready = resolve;
+    });
+    const fetch = mockFetch(async (url, options) => {
+      if (url === 'http://localhost:3002/health') return gameReady;
+      if (url === 'http://localhost:3001/health') return jsonResponse(200, { status: 'ok' });
+      if (options.method === 'POST') return jsonResponse(201, { id: 'TABLE1' });
+      throw new Error('Unexpected request');
+    });
+
+    const table = gameApi.createTable('p1');
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      'http://localhost:3002/health',
+      'http://localhost:3001/health',
+    ]);
+    ready(jsonResponse(200, { status: 'ok' }));
+    await expect(table).resolves.toEqual({ id: 'TABLE1' });
+    expect(fetch.mock.calls.filter(([, options]) => options.method === 'POST')).toHaveLength(1);
+  });
+
+  it('waits through a temporary database outage before creating a profile once', async () => {
+    vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] });
+    config.startupTimeoutMs = 7000;
+    const fetch = mockFetch(async () => jsonResponse(201, { id: 'p1' }))
+      .mockResolvedValueOnce(jsonResponse(503, { status: 'unavailable' }))
+      .mockResolvedValueOnce(jsonResponse(200, { status: 'ok' }));
+
+    const player = playersApi.create({ name: 'Ana' }).catch((error) => error);
+    await vi.advanceTimersByTimeAsync(3000);
+
+    await expect(player).resolves.toEqual({ id: 'p1' });
+    expect(
+      fetch.mock.calls.map(([url, options]) => [new URL(url).pathname, options.method]),
+    ).toEqual([
+      ['/health', 'GET'],
+      ['/health', 'GET'],
+      ['/players', 'POST'],
+    ]);
+  });
+
+  it('stops startup checks within the deadline without creating a profile', async () => {
+    vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] });
+    config.startupTimeoutMs = 7000;
+    const fetch = mockFetch(async () => jsonResponse(503, { status: 'unavailable' }));
+
+    const error = expect(playersApi.create({ name: 'Ana' })).rejects.toMatchObject({ status: 503 });
+    await vi.advanceTimersByTimeAsync(7000);
+
+    await error;
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(
+      fetch.mock.calls.every(
+        ([url, options]) => url.endsWith('/health') && options.method === 'GET',
+      ),
+    ).toBe(true);
   });
 });
