@@ -11,6 +11,7 @@ import { Logo } from '../components/Logo.jsx';
 import { CardSlot, PlayingCard } from '../components/PlayingCard.jsx';
 import { normalizeCode } from '../tableCode.js';
 import { ActionBar } from '../table/ActionBar.jsx';
+import { HandRankingsPanel, useHandRankingsOpen } from '../table/HandRankings.jsx';
 import {
   STAGE_LABELS,
   arrangeSeats,
@@ -160,6 +161,7 @@ export function TablePage() {
   // Whether the action buttons and the gestures guide are unfolded (null: not chosen yet).
   const [buttonsChoice, setButtonsChoice] = useState(null);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [rankingsOpen, setRankingsOpen] = useHandRankingsOpen();
   const [gestureSend, setGestureSend] = useState({ busy: false, error: null, turnKey: null });
   const myTurn = (mine?.legalActions?.length ?? 0) > 0 && live?.currentPlayer === playerId;
   const turnKey = `${live?.handNumber}-${live?.stage}-${live?.currentPlayer}-${mine?.minRaise}`;
@@ -268,6 +270,17 @@ export function TablePage() {
               <span className="muted">play chips</span>
             </span>
           )}
+          <button
+            type="button"
+            className="table-bar__icon-btn table-bar__icon-btn--toggle"
+            onClick={() => setRankingsOpen(!rankingsOpen)}
+            aria-pressed={rankingsOpen}
+            aria-controls="hand-rankings"
+            aria-label="Hand rankings"
+            title={rankingsOpen ? 'Hide hand rankings' : 'Show hand rankings'}
+          >
+            <Icon name="cards" />
+          </button>
           {video.hasMic && (
             <button
               type="button"
@@ -471,7 +484,7 @@ export function TablePage() {
           )}
         </div>
 
-        <aside className="table-page__side" aria-label="Leaderboard and gestures">
+        <aside className="table-page__side" aria-label="Leaderboard, gestures and hand rankings">
           <TableLeaderboard playerId={playerId} version={boardVersion} />
           <GesturePanel
             gestures={gestures}
@@ -484,6 +497,9 @@ export function TablePage() {
             guideOpen={guideOpen}
             onGuideToggle={() => setGuideOpen(!guideOpen)}
           />
+          {rankingsOpen && (
+            <HandRankingsPanel id="hand-rankings" onClose={() => setRankingsOpen(false)} />
+          )}
         </aside>
       </main>
     </div>

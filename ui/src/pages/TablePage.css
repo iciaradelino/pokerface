@@ -106,6 +106,13 @@
   color: var(--color-negative);
 }
 
+/* A panel that is shown (e.g. hand rankings): pressed means on, so not the muted red */
+.table-bar__icon-btn--toggle[aria-pressed='true'] {
+  border-color: var(--color-lime-text);
+  background: var(--color-lime-soft);
+  color: var(--color-lime-text);
+}
+
 /* ---------- Page: the table and action bar, with gestures and leaderboard beside them ---------- */
 
 .table-page__main {

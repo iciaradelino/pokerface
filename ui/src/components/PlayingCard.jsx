@@ -26,7 +26,7 @@ export function parseCard(card) {
 /**
  * A playing card. Without `card` (or with an unknown value) it shows the card back,
  * e.g. for other players' hidden hole cards.
- * size: "sm" | "md" | "lg"
+ * size: "xs" | "sm" | "md" | "lg"
  */
 export function PlayingCard({ card, size = 'md', className = '' }) {
   const parsed = parseCard(card);

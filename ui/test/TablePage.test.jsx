@@ -496,6 +496,26 @@ describe('TablePage', () => {
     expect(await screen.findByRole('heading', { name: 'Main menu' })).toBeInTheDocument();
   });
 
+  it('shows the hand rankings beside the hand, and hides them from the top bar', async () => {
+    mockServices();
+    await renderLive();
+
+    // Open by default, next to the table while the hand is played.
+    const sheet = screen.getByRole('region', { name: 'Hand rankings' });
+    expect(within(sheet).getAllByRole('listitem')).toHaveLength(10);
+    expect(button('Hand rankings')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText('Board')).toBeInTheDocument();
+
+    fireEvent.click(button('Hand rankings'));
+    expect(screen.queryByRole('region', { name: 'Hand rankings' })).not.toBeInTheDocument();
+    expect(button('Hand rankings')).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(button('Hand rankings'));
+    fireEvent.click(button('Hide hand rankings'));
+    expect(screen.queryByRole('region', { name: 'Hand rankings' })).not.toBeInTheDocument();
+    localStorage.removeItem('pokerface.handRankingsOpen');
+  });
+
   it('lists the gestures, dimming the ones I cannot use this turn', async () => {
     mockServices();
     await renderLive();
