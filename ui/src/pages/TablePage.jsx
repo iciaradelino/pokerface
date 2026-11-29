@@ -338,7 +338,6 @@ export function TablePage() {
             </button>
           )}
 
-          
           {isHost && live && (
             <button
               type="button"
