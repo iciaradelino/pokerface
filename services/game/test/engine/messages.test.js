@@ -92,6 +92,7 @@ describe('publicState', () => {
           status: 'waiting',
           invested: 0,
           lastAction: null,
+          leaving: false,
         },
         {
           seat: 1,
@@ -102,6 +103,7 @@ describe('publicState', () => {
           status: 'waiting',
           invested: 0,
           lastAction: null,
+          leaving: false,
         },
         {
           seat: 2,
@@ -112,6 +114,7 @@ describe('publicState', () => {
           status: 'waiting',
           invested: 0,
           lastAction: null,
+          leaving: false,
         },
       ],
       result: null,
@@ -292,7 +295,9 @@ describe('publicState', () => {
 
   it('shows a player who left mid-hand as folded until the hand ends', () => {
     const table = standUp(started(), 'cy');
-    expect(publicState(table).seats.find((s) => s.playerId === 'cy').status).toBe('folded');
+    const cy = publicState(table).seats.find((s) => s.playerId === 'cy');
+    expect(cy.status).toBe('folded');
+    expect(cy.leaving).toBe(true);
   });
 });
 

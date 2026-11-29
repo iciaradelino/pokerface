@@ -513,12 +513,35 @@ describe('TablePage', () => {
     expect(await screen.findByRole('heading', { name: 'Table not found' })).toBeInTheDocument();
   });
 
-  it('leaves to the lobby', async () => {
-    mockServices();
+  it('frees my seat on the server, then goes to the main menu', async () => {
+    const fetch = mockServices({
+      'POST /tables/K7QX2M/leave': () => json(200, { leftNow: true }),
+    });
     renderTable();
 
     fireEvent.click(button('Leave table'));
     expect(await screen.findByRole('heading', { name: 'Main menu' })).toBeInTheDocument();
+    const call = fetch.mock.calls.find(([url]) => url.endsWith('/tables/K7QX2M/leave'));
+    expect(JSON.parse(call[1].body)).toEqual({ playerId: ME });
+  });
+
+  it('still goes to the main menu when the server cannot free the seat', async () => {
+    mockServices(); // no leave route: the request fails
+    renderTable();
+
+    fireEvent.click(button('Leave table'));
+    expect(await screen.findByRole('heading', { name: 'Main menu' })).toBeInTheDocument();
+  });
+
+  it('shows the seat of someone who left mid-hand as empty', async () => {
+    mockServices();
+    const seats = stateMessage().seats.map((seat) =>
+      seat.playerId === SOFIA ? { ...seat, status: 'folded', leaving: true } : seat,
+    );
+    await renderLive(stateMessage({ seats }));
+
+    expect(screen.queryByLabelText(/^Sofía,/)).toBeNull();
+    expect(screen.getAllByText('Empty seat').length).toBeGreaterThan(0);
   });
 
   it('shows the hand rankings beside the hand, and hides them from the top bar', async () => {

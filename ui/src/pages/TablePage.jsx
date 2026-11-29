@@ -88,6 +88,7 @@ export function TablePage() {
   const { playerId, player, setPlayer, startOver } = usePlayer();
   const [table, setTable] = useState(null);
   const [returning, setReturning] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [dealing, setDealing] = useState(false); // changing how hands are dealt, or asking for one
   const [dealError, setDealError] = useState(null);
   const [returnError, setReturnError] = useState(null);
@@ -224,6 +225,18 @@ export function TablePage() {
     }
   }
 
+  // Tells the server first, so the seat is freed for everyone now (or folded and freed when the
+  // hand ends) instead of a minute later when it notices the connection has gone.
+  async function leaveTable() {
+    setLeaving(true);
+    try {
+      await gameApi.leave(code, playerId);
+    } catch {
+      // Not seated any more, or the service is down: the disconnect timeout frees the seat.
+    }
+    navigate('/menu');
+  }
+
   // With "manual" on, the next hand waits until someone presses Next hand.
   const manual = live?.autoNext === false;
   const canDeal = manual && !inHand && !outOfPlayers && !live?.paused;
@@ -318,8 +331,8 @@ export function TablePage() {
               {returning || live?.paused ? 'Returning…' : 'Back to lobby'}
             </button>
           )}
-          <button type="button" className="table-bar__btn" onClick={() => navigate('/menu')}>
-            Leave table
+          <button type="button" className="table-bar__btn" onClick={leaveTable} disabled={leaving}>
+            {leaving ? 'Leaving…' : 'Leave table'}
           </button>
         </div>
       </header>
@@ -525,7 +538,8 @@ function SeatSpot({
 }) {
   const [x, y] = position;
 
-  if (!seat) {
+  // Someone who left mid-hand keeps the seat until the hand ends, but it already looks empty.
+  if (!seat || (seat.leaving && !isMe)) {
     return (
       <div className="seat seat--empty" style={{ left: `${x}%`, top: `${y}%` }}>
         <span className="seat__empty-title">Empty seat</span>
