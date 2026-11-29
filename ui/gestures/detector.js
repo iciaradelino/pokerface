@@ -11,11 +11,17 @@ export const TIMING = {
   holdMs: 1000, // check, call, fold and all-in must be held this long
   raiseConfirmMs: 600, // the fist that confirms a raise
   cooldownMs: 1200, // nothing fires right after an action
-  graceMs: 250, // a gesture lost for a frame or two keeps its progress
+  graceMs: 300, // a gesture lost for a few frames keeps its progress (a blurred or turned hand)
+  drainMs: 1000, // after that the ring empties at this pace, instead of all at once
+  maxStepMs: 150, // one frame never adds more than this, so a gap is not counted as holding
   raiseTimeoutMs: 1500, // raise mode ends when no palm or fist is seen for this long
 };
 
 export const MIN_SCORE = 0.6;
+// Once a hold has started, a less sure reading of the same gesture keeps it going. MediaPipe's
+// score for a held thumb dips below MIN_SCORE every few frames, which used to restart the hold, so
+// the ring stayed empty.
+export const KEEP_SCORE = 0.35;
 
 // Palm height that maps to the smallest and the largest raise (0 is the top of the picture).
 const RAISE_LOW_Y = 0.85;
@@ -72,7 +78,7 @@ const IDLE = Object.freeze({
  * Only actions in turn.legalActions are recognised.
  */
 export function createDetector(timing = TIMING) {
-  let hold = null; // { action, start, lastSeen }
+  let hold = null; // { action, progress, lastSeen, lastUpdate }
   let cooldownUntil = 0;
   let raise = null; // { amount, lastSeen }
 
@@ -101,25 +107,28 @@ export function createDetector(timing = TIMING) {
     const legal = new Set(turn.legalActions);
     const canRaise = legal.has('raise') && turn.minRaise !== null && turn.maxRaise !== null;
     const sure = (hand, name) => hand.gesture === name && hand.score >= MIN_SCORE;
+    // The gesture for `action`, with the lower bar when that action is already being held.
+    const shows = (hand, name, action) =>
+      hand.gesture === name && hand.score >= (hold?.action === action ? KEEP_SCORE : MIN_SCORE);
     let candidate = null;
     let holdMs = timing.holdMs;
 
     if (hands.length >= 1) {
       const hand = hands[0];
 
-      if (sure(hand, 'Victory')) {
+      if (shows(hand, 'Victory', 'check')) {
         // Check is the ✌️ sign, held like the others. It used to be knocking twice, but a moving
         // gesture was often missed: a blurred frame lost the hand and the knocks started over.
         raise = null;
         if (legal.has('check')) candidate = 'check';
-      } else if (sure(hand, 'ILoveYou')) {
+      } else if (shows(hand, 'ILoveYou', 'allin')) {
         // All-in is the 🤟 sign (thumb, index and little finger out). It used to be two open
         // palms, but that starts with one open palm, so it was often read as a raise.
         raise = null;
         if (legal.has('allin')) candidate = 'allin';
-      } else if (sure(hand, 'Thumb_Up')) {
+      } else if (shows(hand, 'Thumb_Up', 'call')) {
         if (legal.has('call')) candidate = 'call';
-      } else if (sure(hand, 'Thumb_Down')) {
+      } else if (shows(hand, 'Thumb_Down', 'fold')) {
         raise = null;
         if (legal.has('fold')) candidate = 'fold';
       } else if (canRaise && sure(hand, 'Open_Palm')) {
@@ -139,19 +148,31 @@ export function createDetector(timing = TIMING) {
     if (raise && now - raise.lastSeen > timing.raiseTimeoutMs) raise = null;
     const raiseView = { raising: raise !== null, raiseAmount: raise?.amount ?? null };
 
+    // The ring fills while the gesture is held and drains when it is not, so a flicker in what
+    // MediaPipe sees only costs a little progress, instead of starting the hold again.
     if (!candidate) {
-      // A gesture that flickers out for a frame keeps its progress for a moment.
-      if (hold && now - hold.lastSeen <= timing.graceMs) {
-        return { ...IDLE, ...raiseView, action: hold.action, progress: hold.progress };
+      if (!hold) return { ...IDLE, ...raiseView };
+      if (now - hold.lastSeen > timing.graceMs) {
+        hold.progress -= Math.min(now - hold.lastUpdate, timing.maxStepMs) / timing.drainMs;
       }
-      hold = null;
-      return { ...IDLE, ...raiseView };
+      hold.lastUpdate = now;
+      if (hold.progress <= 0) {
+        hold = null;
+        return { ...IDLE, ...raiseView };
+      }
+      return { ...IDLE, ...raiseView, action: hold.action, progress: hold.progress };
     }
 
-    if (hold?.action !== candidate) hold = { action: candidate, start: now, progress: 0 };
+    if (hold?.action !== candidate) {
+      hold = { action: candidate, progress: 0, lastSeen: now, lastUpdate: now };
+    }
+    hold.progress = Math.min(
+      1,
+      hold.progress + Math.min(now - hold.lastUpdate, timing.maxStepMs) / holdMs,
+    );
     hold.lastSeen = now;
-    hold.progress = Math.min(1, (now - hold.start) / holdMs);
-    if (hold.progress >= 1) return fire(candidate, now);
+    hold.lastUpdate = now;
+    if (hold.progress >= 1 - 1e-9) return fire(candidate, now);
     return { ...IDLE, ...raiseView, action: candidate, progress: hold.progress };
   }
 

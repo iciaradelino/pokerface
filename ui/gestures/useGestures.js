@@ -138,8 +138,9 @@ export function useGestures({
 
     function publish(last, out) {
       const { onFire, onProgress, onRaiseAmount } = callbacks.current;
-      // 20 steps are plenty for a ring, and save re-rendering the page on every frame.
-      const progress = Math.round(out.progress * 20) / 20;
+      // 40 steps fill the ring smoothly (the CSS eases between them) without re-rendering the page
+      // on every frame.
+      const progress = Math.round(out.progress * 40) / 40;
       const next = { ...last, ...out, progress };
       delete next.fired;
       if (next.action !== last.action || next.progress !== last.progress) {

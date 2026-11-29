@@ -510,36 +510,10 @@
   --card-w: clamp(44px, 6.5cqw, 64px);
 }
 
-/* The gesture being held: a small pill at the top of my tile, so my face stays visible */
-.seat__tile .gesture-hold {
-  inset: var(--space-2) auto auto var(--space-2);
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 3px var(--space-3) 3px 3px;
-  border-radius: var(--radius-pill);
-  background: rgba(8, 8, 14, 0.8);
-}
-
-.seat__tile .gesture-hold > * {
-  grid-area: auto;
-}
-
+/* The gesture being held: the ring over my tile fills up over the hold time (1 s), with the
+   action in the middle, so I can see when it is about to fire. */
 .seat__tile .gesture-hold__label {
   font-size: var(--text-caption);
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-.seat__tile .gesture-hold__label::after {
-  content: ' · Hold…';
-  color: var(--color-on-dark-muted);
-  font-weight: 600;
-}
-
-.seat__tile .gesture-ring__track,
-.seat__tile .gesture-ring__bar {
-  stroke-width: 3;
 }
 
 .seat__bet {

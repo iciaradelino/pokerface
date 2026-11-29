@@ -466,7 +466,12 @@ describe('gestures at the table', () => {
 
     fake.hands = [hand('Thumb_Up')];
     runFrames(550);
-    expect(within(mySeat).getByRole('progressbar', { name: 'Holding Call' })).toBeInTheDocument();
+    // A ring big enough to see fill up over the 1 s hold, about half full by now
+    const ring = within(mySeat).getByRole('progressbar', { name: 'Holding Call' });
+    expect(ring).toHaveAttribute('width', '72');
+    const held = Number(ring.getAttribute('aria-valuenow'));
+    expect(held).toBeGreaterThan(0);
+    expect(held).toBeLessThan(100);
     runFrames(600);
     await waitFor(() => expect(actionBodies(fetch)).toEqual([{ playerId: ME, action: 'call' }]));
 

@@ -216,9 +216,50 @@ describe('gesture detector', () => {
     const back = show(detector, [hand('Thumb_Up')], { from: held.now + FRAME_MS, ms: 400 });
     expect(back.fired).toEqual([{ action: 'call' }]);
 
+    // Lost for longer, the ring drains bit by bit instead of emptying at once
     const lost = createDetector();
     const again = show(lost, [hand('Thumb_Up')], { ms: 600 });
-    expect(lost.update([], again.now + TIMING.graceMs + 1, MY_TURN).action).toBeNull();
+    const draining = show(lost, [], { from: again.now, ms: TIMING.graceMs + 200 });
+    expect(draining.out.action).toBe('call');
+    expect(draining.out.progress).toBeLessThan(again.out.progress);
+    expect(draining.out.progress).toBeGreaterThan(0.3);
+    const gone = show(lost, [], { from: draining.now, ms: TIMING.drainMs });
+    expect(gone.out.action).toBeNull();
+  });
+
+  it('fills smoothly through a flickering gesture', () => {
+    // MediaPipe drops the thumb every third frame: the ring still only goes forward overall, and
+    // the call fires a little after the second, not never.
+    const detector = createDetector();
+    let now = 0;
+    let fired = null;
+    const seen = [];
+    for (let frame = 0; frame < 40 && !fired; frame += 1, now += FRAME_MS) {
+      const out = detector.update(frame % 3 === 2 ? [] : [hand('Thumb_Up')], now, MY_TURN);
+      fired = out.fired;
+      if (!fired) seen.push(out.progress);
+    }
+    expect(fired).toEqual({ action: 'call' });
+    expect(now).toBeLessThan(1700);
+    expect(seen.every((progress, i) => i === 0 || progress >= seen[i - 1])).toBe(true);
+  });
+
+  it('keeps filling while MediaPipe is less sure of a gesture already held', () => {
+    const detector = createDetector();
+    const start = show(detector, [hand('Thumb_Up')], { ms: 300 });
+    const unsure = show(detector, [hand('Thumb_Up', { score: 0.45 })], {
+      from: start.now,
+      ms: 300,
+    });
+    expect(unsure.out.action).toBe('call');
+    expect(unsure.out.progress).toBeGreaterThan(start.out.progress);
+    const dropped = detector.update([], unsure.now, MY_TURN); // lost for a moment
+    expect(dropped.progress).toBe(unsure.out.progress);
+    const back = show(detector, [hand('Thumb_Up', { score: 0.45 })], {
+      from: unsure.now + 400,
+      ms: 400,
+    });
+    expect(back.fired).toEqual([{ action: 'call' }]);
   });
 
   it('starts the hold again when the gesture changes', () => {
