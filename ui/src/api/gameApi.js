@@ -39,6 +39,11 @@ export const gameApi = {
   /** Only the player who created the table may delete it. */
   deleteTable: (id, playerId) =>
     game(`${table(id)}?playerId=${encodeURIComponent(playerId)}`, { method: 'DELETE' }),
+  /**
+   * Frees your seat now, or folds you and frees it when the current hand ends. Returns
+   * { leftNow }. 404 NOT_SEATED when you were not at the table.
+   */
+  leave: (id, playerId) => game(`${table(id)}/leave`, { method: 'POST', body: { playerId } }),
   /** Joining again returns the same seat with alreadySeated: true. 409 TABLE_FULL when full. */
   join: (id, playerId) => enterTable(`${table(id)}/join`, { playerId }),
   /**

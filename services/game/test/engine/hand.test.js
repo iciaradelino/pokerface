@@ -278,7 +278,9 @@ describe('ending a hand', () => {
     let s = start([1000, 1000], { deck });
     s = play(s, ['A', raise(100)], ['B', call]);
     for (let street = 0; street < 3; street++) s = play(s, ['B', check], ['A', check]);
-    expect(s.result.pots[0].winners).toEqual([{ id: 'A', amount: 200, handName: 'Pair' }]);
+    expect(s.result.pots[0].winners).toEqual([
+      { id: 'A', amount: 200, handName: 'Pair', handDescription: 'Pair of Aces' },
+    ]);
     expect(byId(s, 'A').stack).toBe(1100);
     expect(s.result.revealed).toEqual({ A: ['As', 'Ad'], B: ['Kc', 'Kd'] });
   });
@@ -297,8 +299,8 @@ describe('ending a hand', () => {
     s = play(s, ['A', call], ['B', fold], ['C', check]);
     for (let street = 0; street < 3; street++) s = play(s, ['C', check], ['A', check]);
     expect(s.result.pots[0].winners).toEqual([
-      { id: 'C', amount: 13, handName: 'Straight' },
-      { id: 'A', amount: 12, handName: 'Straight' },
+      { id: 'C', amount: 13, handName: 'Straight', handDescription: 'Straight, Ace high' },
+      { id: 'A', amount: 12, handName: 'Straight', handDescription: 'Straight, Ace high' },
     ]);
   });
 

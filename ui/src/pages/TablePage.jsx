@@ -4,13 +4,13 @@ import { gameApi } from '../api/gameApi.js';
 import { ApiError } from '../api/http.js';
 import { playersApi } from '../api/playersApi.js';
 import { playerColour } from '../components/Avatar.jsx';
-import { Button } from '../components/Button.jsx';
 import { BlindButton, ChipAmount, DealerButton, formatChips } from '../components/Chips.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { Logo } from '../components/Logo.jsx';
 import { CardSlot, PlayingCard } from '../components/PlayingCard.jsx';
 import { normalizeCode } from '../tableCode.js';
 import { ActionBar } from '../table/ActionBar.jsx';
+import { HandRankingsPanel, useHandRankingsOpen } from '../table/HandRankings.jsx';
 import {
   STAGE_LABELS,
   arrangeSeats,
@@ -88,6 +88,7 @@ export function TablePage() {
   const { playerId, player, setPlayer, startOver } = usePlayer();
   const [table, setTable] = useState(null);
   const [returning, setReturning] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [dealing, setDealing] = useState(false); // changing how hands are dealt, or asking for one
   const [dealError, setDealError] = useState(null);
   const [returnError, setReturnError] = useState(null);
@@ -160,6 +161,7 @@ export function TablePage() {
   // Whether the action buttons and the gestures guide are unfolded (null: not chosen yet).
   const [buttonsChoice, setButtonsChoice] = useState(null);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [rankingsOpen, setRankingsOpen] = useHandRankingsOpen();
   const [gestureSend, setGestureSend] = useState({ busy: false, error: null, turnKey: null });
   const myTurn = (mine?.legalActions?.length ?? 0) > 0 && live?.currentPlayer === playerId;
   const turnKey = `${live?.handNumber}-${live?.stage}-${live?.currentPlayer}-${mine?.minRaise}`;
@@ -223,6 +225,18 @@ export function TablePage() {
     }
   }
 
+  // Tells the server first, so the seat is freed for everyone now (or folded and freed when the
+  // hand ends) instead of a minute later when it notices the connection has gone.
+  async function leaveTable() {
+    setLeaving(true);
+    try {
+      await gameApi.leave(code, playerId);
+    } catch {
+      // Not seated any more, or the service is down: the disconnect timeout frees the seat.
+    }
+    navigate('/menu');
+  }
+
   // With "manual" on, the next hand waits until someone presses Next hand.
   const manual = live?.autoNext === false;
   const canDeal = manual && !inHand && !outOfPlayers && !live?.paused;
@@ -251,14 +265,13 @@ export function TablePage() {
       <header className="table-bar">
         <div className="row table-bar__info">
           <Logo />
-          <span className="table-bar__title">Private table</span>
           <CopyCode code={code} />
           {table && (
             <span className="table-bar__pill tabular">
               Blinds {formatChips(table.smallBlind)} / {formatChips(table.bigBlind)}
             </span>
           )}
-          <span className="table-bar__pill">{handLabel}</span>
+          <span className="table-bar__pill table-bar__hand">{handLabel}</span>
         </div>
         <div className="row table-bar__me">
           {player && (
@@ -268,10 +281,21 @@ export function TablePage() {
               <span className="muted">play chips</span>
             </span>
           )}
+          <button
+            type="button"
+            className="table-bar__btn table-bar__btn--icon table-bar__btn--toggle"
+            onClick={() => setRankingsOpen(!rankingsOpen)}
+            aria-pressed={rankingsOpen}
+            aria-controls="hand-rankings"
+            aria-label="Hand rankings"
+            title={rankingsOpen ? 'Hide hand rankings' : 'Show hand rankings'}
+          >
+            <Icon name="cards" />
+          </button>
           {video.hasMic && (
             <button
               type="button"
-              className="table-bar__icon-btn"
+              className="table-bar__btn table-bar__btn--icon table-bar__btn--mute"
               onClick={video.toggleMic}
               aria-pressed={!video.micOn}
               aria-label={video.micOn ? 'Mute' : 'Unmute'}
@@ -281,9 +305,10 @@ export function TablePage() {
             </button>
           )}
           {isHost && live && (
-            <Button
-              variant="outline"
-              aria-pressed={manual}
+            <button
+              type="button"
+              className="table-bar__btn table-bar__btn--toggle"
+              aria-pressed={!manual}
               disabled={dealing}
               title={
                 manual
@@ -292,21 +317,23 @@ export function TablePage() {
               }
               onClick={() => changeDealing(() => gameApi.setAutoDeal(code, playerId, manual))}
             >
-              {manual ? 'Next hand: manual' : 'Next hand: automatic'}
-            </Button>
+              Auto deal
+            </button>
           )}
           {isHost && (
-            <Button
-              variant={outOfPlayers ? 'lime' : 'outline'}
+            <button
+              type="button"
+              className={`table-bar__btn${outOfPlayers ? ' table-bar__btn--lime' : ''}`}
               onClick={returnToRoom}
               disabled={returning || live?.paused}
+              title="Finish this hand, then send everyone back to the table lobby"
             >
-              {returning || live?.paused ? 'Returning…' : 'Back to table lobby'}
-            </Button>
+              {returning || live?.paused ? 'Returning…' : 'Back to lobby'}
+            </button>
           )}
-          <Button variant="outline" onClick={() => navigate('/menu')}>
-            Leave table
-          </Button>
+          <button type="button" className="table-bar__btn" onClick={leaveTable} disabled={leaving}>
+            {leaving ? 'Leaving…' : 'Leave table'}
+          </button>
         </div>
       </header>
 
@@ -471,7 +498,7 @@ export function TablePage() {
           )}
         </div>
 
-        <aside className="table-page__side" aria-label="Leaderboard and gestures">
+        <aside className="table-page__side" aria-label="Leaderboard, gestures and hand rankings">
           <TableLeaderboard playerId={playerId} version={boardVersion} />
           <GesturePanel
             gestures={gestures}
@@ -484,6 +511,9 @@ export function TablePage() {
             guideOpen={guideOpen}
             onGuideToggle={() => setGuideOpen(!guideOpen)}
           />
+          {rankingsOpen && (
+            <HandRankingsPanel id="hand-rankings" onClose={() => setRankingsOpen(false)} />
+          )}
         </aside>
       </main>
     </div>
@@ -508,7 +538,8 @@ function SeatSpot({
 }) {
   const [x, y] = position;
 
-  if (!seat) {
+  // Someone who left mid-hand keeps the seat until the hand ends, but it already looks empty.
+  if (!seat || (seat.leaving && !isMe)) {
     return (
       <div className="seat seat--empty" style={{ left: `${x}%`, top: `${y}%` }}>
         <span className="seat__empty-title">Empty seat</span>
@@ -612,7 +643,7 @@ function Result({ result, nameOf, me }) {
         <p key={`${winner.playerId}-${winner.amount}`}>
           <strong>{winner.playerId === me ? 'You win' : `${nameOf(winner.playerId)} wins`}</strong>{' '}
           {formatChips(winner.amount)}
-          {winner.handName ? ` · ${winner.handName}` : ''}
+          {winner.handName ? ` · ${winner.handDescription ?? winner.handName}` : ''}
         </p>
       ))}
     </div>

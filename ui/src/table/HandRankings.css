@@ -1,0 +1,76 @@
+/* Hand rankings cheat sheet in the table's side column: names on the left in alternating white
+   and lime, example cards on the right, on a dark panel. */
+
+.hand-rankings__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.hand-rankings__header h2 {
+  margin: 0;
+  font-size: var(--text-section);
+}
+
+.hand-rankings__close {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-on-dark-muted);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.hand-rankings__close:hover {
+  background: var(--color-dark-tile);
+  color: var(--color-on-dark);
+}
+
+.hand-rankings__list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hand-rankings__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.hand-rankings__name {
+  color: var(--color-on-dark);
+  font-size: var(--text-small);
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: right;
+}
+
+/* Every other hand in lime, like a printed cheat sheet */
+.hand-rankings__row:nth-child(even) .hand-rankings__name {
+  color: var(--color-lime);
+}
+
+/* Fixed width for five cards, so every row's cards start in the same place */
+.hand-rankings__cards {
+  display: flex;
+  gap: 3px;
+  width: calc(5 * 26px + 4 * 3px); /* five xs cards (PlayingCard.css) and their gaps */
+}
+
+.hand-rankings__hint {
+  margin: var(--space-3) 0 0;
+  color: var(--color-on-dark-muted);
+  font-size: var(--text-caption);
+}

@@ -10,8 +10,9 @@
   overflow: hidden;
 }
 
-/* ---------- Top bar: table info on the left; chips, mic and Leave table on the right ---------- */
+/* ---------- Top bar: one row. Table info on the left; chips and controls on the right ---------- */
 
+/* Every pill and button in the bar shares one height, border and type size so they read as a set */
 .table-bar {
   display: flex;
   align-items: center;
@@ -21,89 +22,105 @@
   border-bottom: 1px solid var(--color-border);
   background: var(--color-bg);
 }
-
-.table-bar__info {
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-3);
-}
-
-.table-bar__title {
-  margin: 0 var(--space-1) 0 var(--space-3);
-  font-weight: 700;
-  font-size: var(--text-body);
-}
-
-.table-bar__pill {
-  display: inline-flex;
-  align-items: center;
+.table-bar__info,
+.table-bar__me {
+  flex-wrap: nowrap;
   gap: var(--space-2);
-  min-height: 36px;
+  min-width: 0;
+}
+.table-bar__info .logo {
+  margin-right: var(--space-2);
+}
+.table-bar__pill,
+.table-bar__btn {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: var(--height-pill);
   padding: 0 var(--space-4);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-pill);
   background: transparent;
   color: var(--color-muted);
+  font-family: var(--font-body);
   font-size: var(--text-small);
   font-weight: 500;
+  line-height: 1;
   white-space: nowrap;
 }
-
+.table-bar__hand {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .table-bar__code {
   color: var(--color-ink);
   font-weight: 700;
   cursor: pointer;
 }
-
 .table-bar__code:hover {
   background: var(--color-surface-2);
 }
-
-.table-bar__me {
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-3);
-}
-
 .table-bar__chips {
-  min-height: var(--height-secondary);
   padding-left: var(--space-2);
   color: var(--color-ink);
-  font-size: var(--text-body);
 }
-
-.table-bar__chips .muted {
-  font-size: var(--text-small);
-}
-
 .table-bar__chip {
-  width: 26px;
-  height: 26px;
+  width: 22px;
+  height: 22px;
   border: 3px dashed var(--color-chip-edge);
   border-radius: 50%;
   background: var(--color-chip);
   box-shadow: 0 0 0 2px var(--color-chip);
 }
 
-.table-bar__icon-btn {
-  display: inline-grid;
-  place-items: center;
-  width: var(--height-secondary);
-  height: var(--height-secondary);
-  padding: 0;
-  border: 1px solid var(--color-border);
-  border-radius: 50%;
+.table-bar__btn {
   background: var(--color-surface);
   color: var(--color-ink);
+  font-weight: 600;
   cursor: pointer;
 }
-
-.table-bar__icon-btn:hover {
+.table-bar__btn:hover:not(:disabled) {
   background: var(--color-surface-2);
 }
-
-.table-bar__icon-btn[aria-pressed='true'] {
+.table-bar__btn:focus-visible {
+  outline: 3px solid var(--color-lime);
+  outline-offset: 2px;
+}
+.table-bar__btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.table-bar__btn--icon {
+  width: var(--height-pill);
+  padding: 0;
+}
+.table-bar__btn--icon svg {
+  width: 18px;
+  height: 18px;
+}
+/* On/off switches (hand rankings, auto deal): lime when on */
+.table-bar__btn--toggle[aria-pressed='true'] {
+  border-color: var(--color-lime-text);
+  background: var(--color-lime-soft);
+  color: var(--color-lime-text);
+}
+/* Muted mic: red, so it is obvious you can't be heard */
+.table-bar__btn--mute[aria-pressed='true'] {
   border-color: var(--color-negative);
   color: var(--color-negative);
+}
+/* Back to lobby once there aren't enough players left: the next thing to do */
+.table-bar__btn--lime {
+  border-color: var(--color-lime);
+  background: var(--color-lime);
+  color: var(--color-on-lime);
+}
+.table-bar__btn--lime:hover:not(:disabled) {
+  background: var(--color-card-back-stripe);
 }
 
 /* ---------- Page: the table and action bar, with gestures and leaderboard beside them ---------- */
@@ -704,8 +721,18 @@
   }
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1360px) {
   .table-bar__chips .muted {
+    display: none;
+  }
+}
+
+@media (max-width: 1180px) {
+  .table-bar {
+    padding-inline: var(--space-5);
+  }
+
+  .table-bar__hand {
     display: none;
   }
 }
@@ -716,16 +743,15 @@
     padding: var(--space-3) var(--space-4);
   }
 
+  .table-bar__info,
   .table-bar__me {
-    justify-content: flex-start;
-    gap: var(--space-2);
+    flex-wrap: wrap;
   }
 
-  .table-bar__me .btn {
+  .table-bar__btn:not(.table-bar__btn--icon) {
     padding-inline: var(--space-3);
   }
 
-  .table-bar__title,
   .table-bar__chips {
     display: none;
   }

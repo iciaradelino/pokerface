@@ -251,7 +251,11 @@ function completeHand(state, awarded, evaluations) {
       const player = state.players.find((p) => p.id === id);
       if (!mustShow.has(id) && !player.showCards) continue;
       revealed[id] = [...player.holeCards];
-      hands[id] = { name: evaluation.name, cards: evaluation.cards };
+      hands[id] = {
+        name: evaluation.name,
+        description: evaluation.description,
+        cards: evaluation.cards,
+      };
     }
   }
 
@@ -262,7 +266,11 @@ function completeHand(state, awarded, evaluations) {
     pots: awarded.map((pot) => ({
       amount: pot.amount,
       eligible: pot.eligible,
-      winners: pot.winners.map((w) => ({ ...w, handName: hands[w.id]?.name ?? null })),
+      winners: pot.winners.map((w) => ({
+        ...w,
+        handName: hands[w.id]?.name ?? null,
+        handDescription: hands[w.id]?.description ?? null,
+      })),
     })),
     revealed,
     hands,

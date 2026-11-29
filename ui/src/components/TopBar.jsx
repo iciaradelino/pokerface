@@ -12,25 +12,27 @@ export const MENU_LINKS = [
   { to: '/profile', label: 'Profile & settings' },
 ];
 
-/** Logo on the left; your chips and avatar on the right once the player has loaded. */
+/** Logo on the left; Main menu (optional), your chips and avatar on the right. */
 export function TopBar({ player, showMainMenu = false }) {
   return (
     <header className="top-bar">
-      <div className="row top-bar__nav">
-        <Logo />
-        {showMainMenu && (
-          <Link className="btn btn--ghost top-bar__main-menu" to="/menu">
-            Main menu
-          </Link>
-        )}
-      </div>
-      {player && (
+      <Logo />
+      {(showMainMenu || player) && (
         <div className="row top-bar__me">
-          <span className="pill pill--quiet tabular">
-            <span className="top-bar__chip" aria-hidden="true" />
-            {formatChips(player.chips)} <span className="muted">play chips</span>
-          </span>
-          <PlayerMenu player={player} />
+          {showMainMenu && (
+            <Link className="btn btn--ghost top-bar__main-menu" to="/menu">
+              Main menu
+            </Link>
+          )}
+          {player && (
+            <>
+              <span className="pill pill--quiet tabular">
+                <span className="top-bar__chip" aria-hidden="true" />
+                {formatChips(player.chips)} <span className="muted">play chips</span>
+              </span>
+              <PlayerMenu player={player} />
+            </>
+          )}
         </div>
       )}
     </header>

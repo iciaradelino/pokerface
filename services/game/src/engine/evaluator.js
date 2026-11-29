@@ -24,6 +24,48 @@ const CATEGORY_NAMES = [
   'Straight Flush',
 ];
 
+const RANK_NAMES = {
+  2: ['Two', 'Twos'],
+  3: ['Three', 'Threes'],
+  4: ['Four', 'Fours'],
+  5: ['Five', 'Fives'],
+  6: ['Six', 'Sixes'],
+  7: ['Seven', 'Sevens'],
+  8: ['Eight', 'Eights'],
+  9: ['Nine', 'Nines'],
+  10: ['Ten', 'Tens'],
+  11: ['Jack', 'Jacks'],
+  12: ['Queen', 'Queens'],
+  13: ['King', 'Kings'],
+  14: ['Ace', 'Aces'],
+};
+const one = (value) => RANK_NAMES[value][0];
+const many = (value) => RANK_NAMES[value][1];
+
+/** A hand as a player would say it: "Pair of Aces", "Full House, Kings full of Sevens". */
+function describe(category, [first, second]) {
+  switch (category) {
+    case Category.STRAIGHT_FLUSH:
+      return first === 14 ? 'Royal Flush' : `Straight Flush, ${one(first)} high`;
+    case Category.FOUR_OF_A_KIND:
+      return `Four ${many(first)}`;
+    case Category.FULL_HOUSE:
+      return `Full House, ${many(first)} full of ${many(second)}`;
+    case Category.FLUSH:
+      return `Flush, ${one(first)} high`;
+    case Category.STRAIGHT:
+      return `Straight, ${one(first)} high`;
+    case Category.THREE_OF_A_KIND:
+      return `Three ${many(first)}`;
+    case Category.TWO_PAIR:
+      return `Two Pair, ${many(first)} and ${many(second)}`;
+    case Category.PAIR:
+      return `Pair of ${many(first)}`;
+    default:
+      return `${one(first)} high`;
+  }
+}
+
 /** Highest card of a straight in these values, or 0. The wheel (A-2-3-4-5) counts as 5-high. */
 function straightHigh(values) {
   const present = new Set(values);
@@ -91,6 +133,7 @@ export function evaluateFive(cards) {
   return {
     category,
     name: CATEGORY_NAMES[category],
+    description: describe(category, tiebreak),
     score: [category, ...tiebreak],
     cards: [...cards],
   };

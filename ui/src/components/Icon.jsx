@@ -39,6 +39,13 @@ const PATHS = {
   allIn: (
     <path d="M8 22v-2L3 14a1.5 1.5 0 0 1 2.2-2L8 14V4a1.5 1.5 0 0 1 3 0v7m0 0v-1a1.5 1.5 0 0 1 3 0v2m0 0v-1a1.5 1.5 0 0 1 3 0v2l2-5a1.5 1.5 0 0 1 2.8 1.1L20 17a5 5 0 0 1-3 4v1Z" />
   ),
+  // Two cards fanned out (hand rankings).
+  cards: (
+    <>
+      <rect x="3" y="6" width="10" height="14" rx="2" transform="rotate(-10 8 13)" />
+      <rect x="11" y="4" width="10" height="14" rx="2" transform="rotate(10 16 11)" />
+    </>
+  ),
   chip: (
     <>
       <circle cx="12" cy="12" r="9" />

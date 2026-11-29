@@ -92,6 +92,7 @@ describe('publicState', () => {
           status: 'waiting',
           invested: 0,
           lastAction: null,
+          leaving: false,
         },
         {
           seat: 1,
@@ -102,6 +103,7 @@ describe('publicState', () => {
           status: 'waiting',
           invested: 0,
           lastAction: null,
+          leaving: false,
         },
         {
           seat: 2,
@@ -112,6 +114,7 @@ describe('publicState', () => {
           status: 'waiting',
           invested: 0,
           lastAction: null,
+          leaving: false,
         },
       ],
       result: null,
@@ -240,8 +243,8 @@ describe('publicState', () => {
     const state = publicState(table);
     expect(state.stage).toBe('complete');
     expect(state.result.winners).toEqual([
-      { playerId: 'ana', amount: 205, handName: 'Pair' },
-      { playerId: 'ana', amount: 200, handName: 'Pair' },
+      { playerId: 'ana', amount: 205, handName: 'Pair', handDescription: 'Pair of Aces' },
+      { playerId: 'ana', amount: 200, handName: 'Pair', handDescription: 'Pair of Aces' },
     ]);
   });
 
@@ -272,7 +275,7 @@ describe('publicState', () => {
     expect(state.result).toEqual({
       handNumber: 1,
       showdown: true,
-      winners: [{ playerId: 'ana', amount: 30, handName: 'Pair' }],
+      winners: [{ playerId: 'ana', amount: 30, handName: 'Pair', handDescription: 'Pair of Aces' }],
       revealed: { ana: ['As', 'Ad'], ben: ['Kc', 'Kd'] },
     });
     expect(JSON.stringify(state)).not.toContain('"7c"');
@@ -292,7 +295,9 @@ describe('publicState', () => {
 
   it('shows a player who left mid-hand as folded until the hand ends', () => {
     const table = standUp(started(), 'cy');
-    expect(publicState(table).seats.find((s) => s.playerId === 'cy').status).toBe('folded');
+    const cy = publicState(table).seats.find((s) => s.playerId === 'cy');
+    expect(cy.status).toBe('folded');
+    expect(cy.leaving).toBe(true);
   });
 });
 

@@ -134,7 +134,12 @@ function publicResult(result) {
     handNumber: result.handNumber,
     showdown: result.showdown,
     winners: result.pots.flatMap((pot) =>
-      pot.winners.map((w) => ({ playerId: w.id, amount: w.amount, handName: w.handName })),
+      pot.winners.map((w) => ({
+        playerId: w.id,
+        amount: w.amount,
+        handName: w.handName,
+        handDescription: w.handDescription,
+      })),
     ),
     revealed: structuredClone(result.revealed),
   };
@@ -188,6 +193,8 @@ export function publicState(table, { timerEndsAt = null, paused = false, autoNex
           invested: handPlayers.get(seat.id)?.totalBet ?? 0,
           status: seatStatus(table, seat),
           lastAction: moves.get(seat.id) ?? null,
+          // Left mid-hand: folded, and the seat is freed when the hand ends.
+          leaving: seat.leaving === true,
         },
       ];
     }),

@@ -248,7 +248,32 @@ describe('TablePage', () => {
       expect(button(name)).toBeDisabled();
     }
   });
-
+  it('describes the winning hand when the game service sends a description', async () => {
+    mockServices();
+    await renderLive(
+      stateMessage({
+        stage: 'complete',
+        currentPlayer: null,
+        timerEndsAt: null,
+        board: ['Kh', '9s', '9d', '4c', '2h'],
+        result: {
+          handNumber: 3,
+          showdown: true,
+          winners: [
+            {
+              playerId: SOFIA,
+              amount: 300,
+              handName: 'Full House',
+              handDescription: 'Full House, Nines full of Kings',
+            },
+          ],
+          revealed: { [SOFIA]: ['9h', '9c'] },
+        },
+      }),
+      privateMessage({ legalActions: [], minRaise: null, maxRaise: null }),
+    );
+    expect(screen.getByText(/300 · Full House, Nines full of Kings/)).toBeInTheDocument();
+  });
   it('shows the winner and the revealed cards at showdown', async () => {
     mockServices();
     await renderLive(
@@ -320,13 +345,13 @@ describe('TablePage', () => {
       const socket = await renderLive(state, null);
       expect(screen.getByRole('heading', { name: 'Not enough players with chips' })).toBeVisible();
       if (host) {
-        fireEvent.click(button('Back to table lobby'));
+        fireEvent.click(button('Back to lobby'));
         await waitFor(() => {
           const call = fetch.mock.calls.find(([url]) => url.endsWith('/tables/K7QX2M/pause'));
           expect(JSON.parse(call[1].body)).toEqual({ playerId: ME });
         });
       } else {
-        expect(screen.queryByRole('button', { name: 'Back to table lobby' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Back to lobby' })).toBeNull();
       }
       socket.push({ ...state, paused: true });
       expect(await screen.findByRole('heading', { name: 'Table lobby' })).toBeVisible();
@@ -343,13 +368,13 @@ describe('TablePage', () => {
       const state = stateMessage({ paused: false });
       const socket = await renderLive(state);
       if (host) {
-        fireEvent.click(button('Back to table lobby'));
+        fireEvent.click(button('Back to lobby'));
         await waitFor(() => {
           const call = fetch.mock.calls.find(([url]) => url.endsWith('/tables/K7QX2M/pause'));
           expect(JSON.parse(call[1].body)).toEqual({ playerId: ME });
         });
       } else {
-        expect(screen.queryByRole('button', { name: 'Back to table lobby' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Back to lobby' })).toBeNull();
       }
 
       socket.push({ ...state, paused: true });
@@ -488,12 +513,55 @@ describe('TablePage', () => {
     expect(await screen.findByRole('heading', { name: 'Table not found' })).toBeInTheDocument();
   });
 
-  it('leaves to the lobby', async () => {
-    mockServices();
+  it('frees my seat on the server, then goes to the main menu', async () => {
+    const fetch = mockServices({
+      'POST /tables/K7QX2M/leave': () => json(200, { leftNow: true }),
+    });
     renderTable();
 
     fireEvent.click(button('Leave table'));
     expect(await screen.findByRole('heading', { name: 'Main menu' })).toBeInTheDocument();
+    const call = fetch.mock.calls.find(([url]) => url.endsWith('/tables/K7QX2M/leave'));
+    expect(JSON.parse(call[1].body)).toEqual({ playerId: ME });
+  });
+
+  it('still goes to the main menu when the server cannot free the seat', async () => {
+    mockServices(); // no leave route: the request fails
+    renderTable();
+
+    fireEvent.click(button('Leave table'));
+    expect(await screen.findByRole('heading', { name: 'Main menu' })).toBeInTheDocument();
+  });
+
+  it('shows the seat of someone who left mid-hand as empty', async () => {
+    mockServices();
+    const seats = stateMessage().seats.map((seat) =>
+      seat.playerId === SOFIA ? { ...seat, status: 'folded', leaving: true } : seat,
+    );
+    await renderLive(stateMessage({ seats }));
+
+    expect(screen.queryByLabelText(/^Sofía,/)).toBeNull();
+    expect(screen.getAllByText('Empty seat').length).toBeGreaterThan(0);
+  });
+
+  it('shows the hand rankings beside the hand, and hides them from the top bar', async () => {
+    mockServices();
+    await renderLive();
+
+    // Open by default, next to the table while the hand is played.
+    const sheet = screen.getByRole('region', { name: 'Hand rankings' });
+    expect(within(sheet).getAllByRole('listitem')).toHaveLength(10);
+    expect(button('Hand rankings')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText('Board')).toBeInTheDocument();
+
+    fireEvent.click(button('Hand rankings'));
+    expect(screen.queryByRole('region', { name: 'Hand rankings' })).not.toBeInTheDocument();
+    expect(button('Hand rankings')).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(button('Hand rankings'));
+    fireEvent.click(button('Hide hand rankings'));
+    expect(screen.queryByRole('region', { name: 'Hand rankings' })).not.toBeInTheDocument();
+    localStorage.removeItem('pokerface.handRankingsOpen');
   });
 
   it('lists the gestures, dimming the ones I cannot use this turn', async () => {
@@ -688,7 +756,10 @@ describe('TablePage next hand', () => {
     mockServices();
     await renderLive(over(), quiet());
     expect(screen.queryByRole('button', { name: 'Next hand' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Next hand: automatic' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Auto deal' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
   });
 
   it('waits for Next hand when the host turned the automatic deal off', async () => {
@@ -713,7 +784,7 @@ describe('TablePage next hand', () => {
   it('lets the host switch the automatic deal off and on', async () => {
     const fetch = mockServices({ 'POST /tables/K7QX2M/auto-deal': () => json(200, {}) });
     await renderLive(over(), quiet());
-    fireEvent.click(screen.getByRole('button', { name: 'Next hand: automatic' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Auto deal', pressed: true }));
     await waitFor(() =>
       expect(bodyOf(fetch, '/tables/K7QX2M/auto-deal')).toEqual({
         playerId: ME,
@@ -725,14 +796,14 @@ describe('TablePage next hand', () => {
   it('sends autoDeal true when it is already manual', async () => {
     const fetch = mockServices({ 'POST /tables/K7QX2M/auto-deal': () => json(200, {}) });
     await renderLive(over({ autoNext: false }), quiet());
-    fireEvent.click(screen.getByRole('button', { name: 'Next hand: manual' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Auto deal', pressed: false }));
     await waitFor(() => expect(bodyOf(fetch, '/tables/K7QX2M/auto-deal').autoDeal).toBe(true));
   });
 
   it('gives the toggle to the host only, but the Next hand button to everyone', async () => {
     mockServices({ 'GET /tables/K7QX2M': () => json(200, { ...TABLE, createdBy: SOFIA }) });
     await renderLive(over({ autoNext: false }), quiet());
-    expect(screen.queryByRole('button', { name: /Next hand: / })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Auto deal' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Next hand' })).toBeInTheDocument();
   });
 
