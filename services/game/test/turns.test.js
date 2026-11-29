@@ -112,6 +112,25 @@ describe('the turn timer', () => {
     expect((await live.get('K7QX2M')).hand.phase).toBe('preflop'); // Not timed out yet.
   });
 
+  it('gives a fresh two minutes to a player who closes one street and opens the next', async () => {
+    // Heads-up the big blind acts last preflop and first on the flop.
+    const game = await live.get('K7QX2M');
+    await live.act('K7QX2M', toAct(game), { action: 'call' });
+    const bigBlind = toAct(await live.get('K7QX2M'));
+    await after(TURN - 1000);
+    await live.act('K7QX2M', bigBlind, { action: 'check' });
+
+    const flop = await live.get('K7QX2M');
+    expect(flop.hand.phase).toBe('flop');
+    expect(toAct(flop)).toBe(bigBlind);
+    const { state } = await live.view('K7QX2M', bigBlind);
+    expect(Date.parse(state.timerEndsAt) - Date.now()).toBe(TURN);
+    await after(TURN - 1000);
+    const later = await live.get('K7QX2M');
+    expect(later.hand.phase).toBe('flop'); // Not checked for them yet.
+    expect(toAct(later)).toBe(bigBlind);
+  });
+
   it('keeps the timer running when someone joins mid-hand', async () => {
     const endsAt = changes.at(-1).timerEndsAt;
     await after(60_000);

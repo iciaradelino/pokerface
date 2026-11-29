@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
 import { gameApi } from '../api/gameApi.js';
 import { ApiError } from '../api/http.js';
@@ -18,6 +18,7 @@ import {
   potTotal,
   seatNote,
 } from '../table/tableView.js';
+import { TurnClock } from '../table/TurnClock.jsx';
 import { useTableSocket } from '../table/useTableSocket.js';
 import { isPlayerGone, usePlayer } from '../usePlayer.js';
 import { turnFrom } from '../../gestures/detector.js';
@@ -50,6 +51,12 @@ const SPOTS = {
   ],
 };
 
+// When to reload the play chips and leaderboard after a hand ends. The game service saves the hand
+// and sends the results first, which takes well under the first wait when both services are up;
+// the second catches a players service that was slow. If it was down, the game service retries
+// within a minute, and the page reloads again when the window gets focus.
+export const RESULTS_SYNC_MS = [2000, 10_000];
+
 const spotsFor = (maxSeats) => SPOTS[maxSeats] ?? SPOTS[6];
 
 /** The seats from GET /tables/:id in the shape of a "state" message, until the socket sends one. */
@@ -78,7 +85,7 @@ function stateFromTable(table) {
 export function TablePage() {
   const code = normalizeCode(useParams().code);
   const navigate = useNavigate();
-  const { playerId, player, startOver } = usePlayer();
+  const { playerId, player, setPlayer, startOver } = usePlayer();
   const [table, setTable] = useState(null);
   const [returning, setReturning] = useState(false);
   const [dealing, setDealing] = useState(false); // changing how hands are dealt, or asking for one
@@ -112,6 +119,36 @@ export function TablePage() {
     send,
     onVideo,
   } = useTableSocket(code, playerId);
+
+  // The play chips and the leaderboard come from the players service, which only hears about a
+  // hand after the game service has saved it and sent the results. So once a hand is complete,
+  // load them again (see RESULTS_SYNC_MS) instead of showing the balance from when the page opened.
+  const [boardVersion, setBoardVersion] = useState(0);
+  const reloadBalance = useCallback(() => {
+    playersApi
+      .get(playerId)
+      .then(setPlayer)
+      .catch(() => {}); // keep the last balance; the next reload tries again
+    setBoardVersion((version) => version + 1);
+  }, [playerId, setPlayer]);
+
+  // The last finished hand stays set while the next one is played, so the next hand starting
+  // (about 5 s later when dealing is automatic) does not cancel the second reload.
+  const [lastFinished, setLastFinished] = useState(null);
+  if (live?.stage === 'complete' && live.handNumber !== lastFinished) {
+    setLastFinished(live.handNumber);
+  }
+  useEffect(() => {
+    if (lastFinished === null) return undefined;
+    const timers = RESULTS_SYNC_MS.map((ms) => setTimeout(reloadBalance, ms));
+    return () => timers.forEach(clearTimeout);
+  }, [lastFinished, reloadBalance]);
+
+  // Coming back to the window catches a result that arrived late, e.g. after the last hand.
+  useEffect(() => {
+    window.addEventListener('focus', reloadBalance);
+    return () => window.removeEventListener('focus', reloadBalance);
+  }, [reloadBalance]);
 
   // Video and sound between the players seated here (ui/video/). It goes player to player;
   // the game service only relays the signals. Nobody else at the table receives it.
@@ -337,15 +374,6 @@ export function TablePage() {
                         : 'The next hand starts soon'}
                   </p>
                 )}
-                {canDeal && state && state.seats.length >= 2 && (
-                  <Button
-                    variant="lime"
-                    disabled={dealing}
-                    onClick={() => changeDealing(() => gameApi.nextHand(code, playerId))}
-                  >
-                    Next hand
-                  </Button>
-                )}
               </div>
 
               {state &&
@@ -372,6 +400,12 @@ export function TablePage() {
                             myPlayerId: playerId,
                           })
                         : ''
+                    }
+                    // Your own clock is in the action bar; the others show theirs on their seat.
+                    timerEndsAt={
+                      seat && seat.playerId !== playerId && seat.playerId === state.currentPlayer
+                        ? state.timerEndsAt
+                        : null
                     }
                     video={video}
                     gestures={seat?.playerId === playerId && video.local ? gestures : null}
@@ -425,12 +459,20 @@ export function TablePage() {
               onPlayerGone={startOver}
               open={buttonsOpen}
               onToggle={() => setButtonsChoice(!buttonsOpen)}
+              nextHand={
+                canDeal && state && state.seats.length >= 2
+                  ? {
+                      disabled: dealing,
+                      onClick: () => changeDealing(() => gameApi.nextHand(code, playerId)),
+                    }
+                  : null
+              }
             />
           )}
         </div>
 
         <aside className="table-page__side" aria-label="Leaderboard and gestures">
-          <TableLeaderboard playerId={playerId} />
+          <TableLeaderboard playerId={playerId} version={boardVersion} />
           <GesturePanel
             gestures={gestures}
             showPreview={!video.local}
@@ -459,6 +501,7 @@ function SeatSpot({
   won,
   hasCards,
   note,
+  timerEndsAt,
   holeCards,
   video,
   gestures,
@@ -537,7 +580,12 @@ function SeatSpot({
         {won > 0 ? (
           <span className="seat__note seat__note--winner">Wins {formatChips(won)}</span>
         ) : (
-          note && <span className="seat__note">{note}</span>
+          note && (
+            <span className="seat__note">
+              {note}
+              <TurnClock timerEndsAt={timerEndsAt} />
+            </span>
+          )
         )}
         {seat.invested > 0 && (
           <span className="seat__invested tabular" title="Chips this player has put in this hand">
@@ -631,7 +679,7 @@ function CopyCode({ code }) {
 }
 
 /** Top players by chips, in the side column under the gestures. */
-function TableLeaderboard({ playerId }) {
+function TableLeaderboard({ playerId, version }) {
   const [rows, setRows] = useState(null); // null while loading, [] when unavailable or empty
 
   useEffect(() => {
@@ -639,11 +687,12 @@ function TableLeaderboard({ playerId }) {
     playersApi
       .leaderboard()
       .then((data) => active && setRows(data))
-      .catch(() => active && setRows([]));
+      // A failed reload keeps the rows already shown; only the first load empties the list.
+      .catch(() => active && setRows((current) => current ?? []));
     return () => {
       active = false;
     };
-  }, []);
+  }, [version]);
 
   if (!rows?.length) return null;
   return (

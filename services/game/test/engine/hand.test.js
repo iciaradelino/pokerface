@@ -409,7 +409,7 @@ describe('private views', () => {
     expect(view.players.map((p) => p.holeCards)).toEqual([['As', 'Ad'], null, null]);
     expect(view.legalActions.actions).toContain('call');
     expect(viewHand(s, 'B').legalActions).toBeNull();
-    expect(JSON.stringify(viewHand(s, 'B'))).not.toContain('As');
+    expect(JSON.stringify(viewHand(s, 'B'))).not.toContain('"As"');
   });
 
   it('shows spectators no hole cards', () => {
@@ -424,7 +424,7 @@ describe('private views', () => {
     for (let street = 0; street < 3; street++) s = play(s, ['B', check], ['A', check]);
     const view = viewHand(s, null);
     expect(view.players.map((p) => p.holeCards)).toEqual([['As', 'Ad'], ['Kc', 'Kd'], null]);
-    expect(JSON.stringify(view)).not.toContain('7c');
+    expect(JSON.stringify(view)).not.toContain('"7c"');
     expect(view.result.hands.A.name).toBe('Pair');
   });
 

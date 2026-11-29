@@ -1,10 +1,11 @@
-import { useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { gameApi } from '../api/gameApi.js';
 import { ApiError } from '../api/http.js';
 import { Button } from '../components/Button.jsx';
 import { formatChips } from '../components/Chips.jsx';
 import { isPlayerGone } from '../usePlayer.js';
-import { formatClock, potRaise, secondsLeft } from './tableView.js';
+import { formatClock, potRaise } from './tableView.js';
+import { useSecondsLeft } from './TurnClock.jsx';
 
 const QUICK_RAISES = [
   { label: '½ Pot', fraction: 0.5 },
@@ -12,22 +13,13 @@ const QUICK_RAISES = [
   { label: '2× Pot', fraction: 2 },
 ];
 
-/** Ticks once a second while there is a turn timer, so the clock counts down. */
-function useSecondsLeft(timerEndsAt) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!timerEndsAt) return undefined;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [timerEndsAt]);
-  return secondsLeft(timerEndsAt, now);
-}
-
 /**
  * The fallback buttons and raise slider, so you can play without gestures. They fold away
  * (open / onToggle, kept by the table page) to make gestures the main way to play; the turn and
  * the clock stay visible either way. Remounted (via `key`) on every new turn, so the raise amount
  * starts at the minimum. Gestures (Ali) send the same actions through gameApi.act.
+ * nextHand ({ onClick, disabled }, or null) shows the Next hand button when the table waits for
+ * one: here rather than on the felt, where it would cover your own seat.
  */
 export function ActionBar({
   code,
@@ -40,6 +32,7 @@ export function ActionBar({
   onPlayerGone,
   open = true,
   onToggle,
+  nextHand = null,
 }) {
   const sliderId = useId();
   const buttonsId = useId();
@@ -106,6 +99,16 @@ export function ActionBar({
           </p>
         </div>
 
+        {nextHand && (
+          <Button
+            variant="lime"
+            className="action-bar__next"
+            disabled={nextHand.disabled}
+            onClick={nextHand.onClick}
+          >
+            Next hand
+          </Button>
+        )}
         {onToggle && (
           <button
             type="button"
