@@ -345,13 +345,13 @@ describe('TablePage', () => {
       const socket = await renderLive(state, null);
       expect(screen.getByRole('heading', { name: 'Not enough players with chips' })).toBeVisible();
       if (host) {
-        fireEvent.click(button('Back to table lobby'));
+        fireEvent.click(button('Back to lobby'));
         await waitFor(() => {
           const call = fetch.mock.calls.find(([url]) => url.endsWith('/tables/K7QX2M/pause'));
           expect(JSON.parse(call[1].body)).toEqual({ playerId: ME });
         });
       } else {
-        expect(screen.queryByRole('button', { name: 'Back to table lobby' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Back to lobby' })).toBeNull();
       }
       socket.push({ ...state, paused: true });
       expect(await screen.findByRole('heading', { name: 'Table lobby' })).toBeVisible();
@@ -368,13 +368,13 @@ describe('TablePage', () => {
       const state = stateMessage({ paused: false });
       const socket = await renderLive(state);
       if (host) {
-        fireEvent.click(button('Back to table lobby'));
+        fireEvent.click(button('Back to lobby'));
         await waitFor(() => {
           const call = fetch.mock.calls.find(([url]) => url.endsWith('/tables/K7QX2M/pause'));
           expect(JSON.parse(call[1].body)).toEqual({ playerId: ME });
         });
       } else {
-        expect(screen.queryByRole('button', { name: 'Back to table lobby' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Back to lobby' })).toBeNull();
       }
 
       socket.push({ ...state, paused: true });
@@ -733,7 +733,10 @@ describe('TablePage next hand', () => {
     mockServices();
     await renderLive(over(), quiet());
     expect(screen.queryByRole('button', { name: 'Next hand' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Next hand: automatic' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Auto deal' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
   });
 
   it('waits for Next hand when the host turned the automatic deal off', async () => {
@@ -758,7 +761,7 @@ describe('TablePage next hand', () => {
   it('lets the host switch the automatic deal off and on', async () => {
     const fetch = mockServices({ 'POST /tables/K7QX2M/auto-deal': () => json(200, {}) });
     await renderLive(over(), quiet());
-    fireEvent.click(screen.getByRole('button', { name: 'Next hand: automatic' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Auto deal', pressed: true }));
     await waitFor(() =>
       expect(bodyOf(fetch, '/tables/K7QX2M/auto-deal')).toEqual({
         playerId: ME,
@@ -770,14 +773,14 @@ describe('TablePage next hand', () => {
   it('sends autoDeal true when it is already manual', async () => {
     const fetch = mockServices({ 'POST /tables/K7QX2M/auto-deal': () => json(200, {}) });
     await renderLive(over({ autoNext: false }), quiet());
-    fireEvent.click(screen.getByRole('button', { name: 'Next hand: manual' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Auto deal', pressed: false }));
     await waitFor(() => expect(bodyOf(fetch, '/tables/K7QX2M/auto-deal').autoDeal).toBe(true));
   });
 
   it('gives the toggle to the host only, but the Next hand button to everyone', async () => {
     mockServices({ 'GET /tables/K7QX2M': () => json(200, { ...TABLE, createdBy: SOFIA }) });
     await renderLive(over({ autoNext: false }), quiet());
-    expect(screen.queryByRole('button', { name: /Next hand: / })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Auto deal' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Next hand' })).toBeInTheDocument();
   });
 
