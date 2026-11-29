@@ -193,6 +193,8 @@ export function publicState(table, { timerEndsAt = null, paused = false, autoNex
           invested: handPlayers.get(seat.id)?.totalBet ?? 0,
           status: seatStatus(table, seat),
           lastAction: moves.get(seat.id) ?? null,
+          // Left mid-hand: folded, and the seat is freed when the hand ends.
+          leaving: seat.leaving === true,
         },
       ];
     }),
