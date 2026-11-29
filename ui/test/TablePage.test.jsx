@@ -10,7 +10,7 @@ import {
   within,
 } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import { TablePage } from '../src/pages/TablePage.jsx';
+import { RESULTS_SYNC_MS, TablePage } from '../src/pages/TablePage.jsx';
 import { useTableSocket } from '../src/table/useTableSocket.js';
 import { clearPlayerId, savePlayerId } from '../src/player.js';
 import {
@@ -262,6 +262,29 @@ describe('TablePage', () => {
     // The winner's seat says so too
     expect(screen.getByText('Wins 300')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: '9 of clubs' })).toBeInTheDocument();
+  });
+
+  it('reloads my play chips and the leaderboard after a hand ends', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let chips = 1000;
+    const fetch = mockServices({
+      [`GET /players/${ME}`]: () => json(200, { id: ME, name: 'Alex', avatar: '#B8F23A', chips }),
+      'GET /leaderboard': () => json(200, [{ id: ME, name: 'Alex', chips }]),
+    });
+    const socket = await renderLive();
+    const bar = () => document.querySelector('.table-bar__chips');
+    await waitFor(() => expect(bar()).toHaveTextContent('1,000'));
+
+    chips = 1300; // the players service has saved the result
+    act(() => socket.push(stateMessage({ stage: 'complete', currentPlayer: null })));
+    const leaderboardCalls = () =>
+      fetch.mock.calls.filter(([url]) => url.endsWith('/leaderboard')).length;
+    expect(leaderboardCalls()).toBe(1);
+    await act(() => vi.advanceTimersByTimeAsync(RESULTS_SYNC_MS));
+
+    await waitFor(() => expect(bar()).toHaveTextContent('1,300'));
+    expect(leaderboardCalls()).toBe(2);
+    vi.useRealTimers();
   });
 
   it('says when the connection drops and opens a new one', async () => {

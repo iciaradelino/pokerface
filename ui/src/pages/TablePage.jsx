@@ -49,6 +49,10 @@ const SPOTS = {
   ],
 };
 
+// How long after a hand ends to reload the play chips and leaderboard: the game service saves the
+// hand and sends the results first, which takes well under this when both services are up.
+export const RESULTS_SYNC_MS = 2000;
+
 const spotsFor = (maxSeats) => SPOTS[maxSeats] ?? SPOTS[6];
 
 /** The seats from GET /tables/:id in the shape of a "state" message, until the socket sends one. */
@@ -77,7 +81,7 @@ function stateFromTable(table) {
 export function TablePage() {
   const code = normalizeCode(useParams().code);
   const navigate = useNavigate();
-  const { playerId, player, startOver } = usePlayer();
+  const { playerId, player, setPlayer, startOver } = usePlayer();
   const [table, setTable] = useState(null);
   const [problem, setProblem] = useState(null); // notFound | notSeated | unavailable
 
@@ -107,6 +111,27 @@ export function TablePage() {
     send,
     onSignal,
   } = useTableSocket(code, playerId);
+
+  // The play chips and the leaderboard come from the players service, which only hears about a
+  // hand after the game service has saved it and sent the results. So once a hand is complete,
+  // load them again after a short wait instead of showing the balance from when the page opened.
+  const finishedHand = live?.stage === 'complete' ? live.handNumber : null;
+  const [boardVersion, setBoardVersion] = useState(0);
+  useEffect(() => {
+    if (finishedHand === null) return undefined;
+    let active = true;
+    const timer = setTimeout(() => {
+      playersApi
+        .get(playerId)
+        .then((data) => active && setPlayer(data))
+        .catch(() => {}); // keep the last balance; the next hand tries again
+      setBoardVersion((version) => version + 1);
+    }, RESULTS_SYNC_MS);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [finishedHand, playerId, setPlayer]);
 
   // Video and sound between the players seated here (ui/video/). It goes player to player;
   // the game service only relays the signals. Nobody else at the table receives it.
@@ -330,7 +355,7 @@ export function TablePage() {
         </div>
 
         <aside className="table-page__side" aria-label="Leaderboard and gestures">
-          <TableLeaderboard playerId={playerId} />
+          <TableLeaderboard playerId={playerId} version={boardVersion} />
           <GesturePanel
             gestures={gestures}
             showPreview={!video.local}
@@ -546,7 +571,7 @@ function MicIcon({ off }) {
 }
 
 /** Top players by chips, in the side column under the gestures. */
-function TableLeaderboard({ playerId }) {
+function TableLeaderboard({ playerId, version }) {
   const [rows, setRows] = useState(null); // null while loading, [] when unavailable or empty
 
   useEffect(() => {
@@ -554,11 +579,12 @@ function TableLeaderboard({ playerId }) {
     playersApi
       .leaderboard()
       .then((data) => active && setRows(data))
-      .catch(() => active && setRows([]));
+      // A failed reload keeps the rows already shown; only the first load empties the list.
+      .catch(() => active && setRows((current) => current ?? []));
     return () => {
       active = false;
     };
-  }, []);
+  }, [version]);
 
   if (!rows?.length) return null;
   return (
