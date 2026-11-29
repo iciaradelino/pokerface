@@ -16,6 +16,12 @@
   user-select: none;
 }
 
+/* Mini cards, e.g. the examples in the hand rankings */
+.playing-card--xs {
+  --card-w: 26px;
+  border-radius: 5px;
+}
+
 .playing-card--sm {
   --card-w: 40px;
 }
