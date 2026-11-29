@@ -564,7 +564,7 @@ function Result({ result, nameOf, me }) {
         <p key={`${winner.playerId}-${winner.amount}`}>
           <strong>{winner.playerId === me ? 'You win' : `${nameOf(winner.playerId)} wins`}</strong>{' '}
           {formatChips(winner.amount)}
-          {winner.handName ? ` · ${winner.handName}` : ''}
+          {winner.handName ? ` · ${winner.handDescription ?? winner.handName}` : ''}
         </p>
       ))}
     </div>

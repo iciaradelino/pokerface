@@ -243,7 +243,32 @@ describe('TablePage', () => {
       expect(button(name)).toBeDisabled();
     }
   });
-
+  it('describes the winning hand when the game service sends a description', async () => {
+    mockServices();
+    await renderLive(
+      stateMessage({
+        stage: 'complete',
+        currentPlayer: null,
+        timerEndsAt: null,
+        board: ['Kh', '9s', '9d', '4c', '2h'],
+        result: {
+          handNumber: 3,
+          showdown: true,
+          winners: [
+            {
+              playerId: SOFIA,
+              amount: 300,
+              handName: 'Full House',
+              handDescription: 'Full House, Nines full of Kings',
+            },
+          ],
+          revealed: { [SOFIA]: ['9h', '9c'] },
+        },
+      }),
+      privateMessage({ legalActions: [], minRaise: null, maxRaise: null }),
+    );
+    expect(screen.getByText(/300 · Full House, Nines full of Kings/)).toBeInTheDocument();
+  });
   it('shows the winner and the revealed cards at showdown', async () => {
     mockServices();
     await renderLive(
