@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+
 import {
   act,
   actOnTimeout,
@@ -10,6 +11,7 @@ import {
   standUp,
   startNextHand,
   toEngineAction,
+  setShowCards,
 } from './engine/index.js';
 import { restoreEngineTable } from './engineRestore.js';
 
@@ -31,6 +33,7 @@ export const TURN_MS = 120_000;
  *   kick:   same as leave
  *   remove: 'deleted' | 'hand_in_progress' | 'results_pending' | 'not_found'
  *   act:    'ok' (+ state, private) | 'not_found'; a rule violation throws the engine's EngineError
+ *   showCards: 'ok' | 'not_seated' | 'not_found'
  *
  * Each player has `turnMs` to act. When the time runs out the engine checks for them if it can,
  * otherwise folds them, so a player who walks away never blocks the table.
@@ -276,6 +279,22 @@ export function createLiveTables({
         if (!seat) return { status: 'not_seated' };
         await tables.kickPlayer(id, { playerId, playerName: seat.name });
         return standUpPlayer(entry, playerId);
+      }),
+
+    /**
+     * A seated player chooses whether to show their cards when they lose at showdown (see the
+     * engine's setShowCards). Kept in memory only, like a hand in progress, so a restart goes back
+     * to showing.
+     */
+    setShowCards: (id, playerId, show) =>
+      run(id, async () => {
+        const entry = await load(id);
+        if (!entry) return { status: 'not_found' };
+        if (!entry.game.seats.some((seat) => seat?.id === playerId))
+          return { status: 'not_seated' };
+        entry.game = setShowCards(entry.game, playerId, show);
+        await afterChange(entry);
+        return { status: 'ok' };
       }),
 
     /** Pausing lets the current hand finish but starts no new one until the table is resumed. */
