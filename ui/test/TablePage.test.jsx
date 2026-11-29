@@ -10,7 +10,7 @@ import {
   within,
 } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import { TablePage } from '../src/pages/TablePage.jsx';
+import { RESULTS_SYNC_MS, TablePage } from '../src/pages/TablePage.jsx';
 import { useTableSocket } from '../src/table/useTableSocket.js';
 import { clearPlayerId, savePlayerId } from '../src/player.js';
 import {
@@ -140,6 +140,8 @@ beforeEach(() => {
   vi.stubGlobal('WebSocket', FakeSocket);
 });
 afterEach(() => {
+  // Here rather than at the end of a test, so a failing test cannot leave fake timers behind.
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   clearPlayerId();
 });
@@ -267,6 +269,40 @@ describe('TablePage', () => {
     // The winner's seat says so too
     expect(screen.getByText('Wins 300')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: '9 of clubs' })).toBeInTheDocument();
+  });
+
+  it('reloads my play chips and the leaderboard after a hand ends', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let chips = 1000;
+    const fetch = mockServices({
+      [`GET /players/${ME}`]: () => json(200, { id: ME, name: 'Alex', avatar: '#B8F23A', chips }),
+      'GET /leaderboard': () => json(200, [{ id: ME, name: 'Alex', chips }]),
+    });
+    const socket = await renderLive();
+    const bar = () => document.querySelector('.table-bar__chips');
+    const leaderboardCalls = () =>
+      fetch.mock.calls.filter(([url]) => url.endsWith('/leaderboard')).length;
+    await waitFor(() => expect(bar()).toHaveTextContent('1,000'));
+    expect(leaderboardCalls()).toBe(1);
+
+    // The players service is slow: the result is not saved by the first reload.
+    act(() => socket.push(stateMessage({ stage: 'complete', currentPlayer: null })));
+    await act(() => vi.advanceTimersByTimeAsync(RESULTS_SYNC_MS[0]));
+    await waitFor(() => expect(leaderboardCalls()).toBe(2));
+    expect(bar()).toHaveTextContent('1,000');
+
+    // The next hand starts before the second reload, which still happens.
+    chips = 1300;
+    act(() => socket.push(stateMessage({ handNumber: 4 })));
+    await act(() => vi.advanceTimersByTimeAsync(RESULTS_SYNC_MS[1] - RESULTS_SYNC_MS[0]));
+    await waitFor(() => expect(bar()).toHaveTextContent('1,300'));
+    expect(leaderboardCalls()).toBe(3);
+
+    // A result that arrives even later shows when I come back to the window.
+    chips = 1450;
+    act(() => window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(bar()).toHaveTextContent('1,450'));
+    expect(leaderboardCalls()).toBe(4);
   });
 
   it.each([true, false])(
