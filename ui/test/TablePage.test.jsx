@@ -19,6 +19,7 @@ import {
   formatClock,
   potRaise,
   secondsLeft,
+  moveText,
   seatNote,
 } from '../src/table/tableView.js';
 import { FakeSocket } from './fakeSocket.js';
@@ -104,8 +105,8 @@ function renderTable() {
     <MemoryRouter initialEntries={['/tables/K7QX2M/play']}>
       <Routes>
         <Route path="/" element={<h1>Create your player</h1>} />
-        <Route path="/lobby" element={<h1>Lobby</h1>} />
-        <Route path="/tables/:code" element={<h1>Waiting room</h1>} />
+        <Route path="/menu" element={<h1>Main menu</h1>} />
+        <Route path="/tables/:code" element={<h1>Table lobby</h1>} />
         <Route path="/tables/:code/play" element={<TablePage />} />
       </Routes>
     </MemoryRouter>,
@@ -119,6 +120,10 @@ async function renderLive(state = stateMessage(), mine = privateMessage()) {
   const socket = FakeSocket.latest;
   socket.open();
   socket.push(state);
+  socket.push({
+    type: 'video-peers',
+    peers: Object.fromEntries(state.seats.map(({ playerId }, i) => [playerId, i + 1])),
+  });
   if (mine) socket.push(mine);
   return socket;
 }
@@ -135,6 +140,8 @@ beforeEach(() => {
   vi.stubGlobal('WebSocket', FakeSocket);
 });
 afterEach(() => {
+  // Here rather than at the end of a test, so a failing test cannot leave fake timers behind.
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   clearPlayerId();
 });
@@ -273,19 +280,86 @@ describe('TablePage', () => {
     });
     const socket = await renderLive();
     const bar = () => document.querySelector('.table-bar__chips');
-    await waitFor(() => expect(bar()).toHaveTextContent('1,000'));
-
-    chips = 1300; // the players service has saved the result
-    act(() => socket.push(stateMessage({ stage: 'complete', currentPlayer: null })));
     const leaderboardCalls = () =>
       fetch.mock.calls.filter(([url]) => url.endsWith('/leaderboard')).length;
+    await waitFor(() => expect(bar()).toHaveTextContent('1,000'));
     expect(leaderboardCalls()).toBe(1);
-    await act(() => vi.advanceTimersByTimeAsync(RESULTS_SYNC_MS));
 
+    // The players service is slow: the result is not saved by the first reload.
+    act(() => socket.push(stateMessage({ stage: 'complete', currentPlayer: null })));
+    await act(() => vi.advanceTimersByTimeAsync(RESULTS_SYNC_MS[0]));
+    await waitFor(() => expect(leaderboardCalls()).toBe(2));
+    expect(bar()).toHaveTextContent('1,000');
+
+    // The next hand starts before the second reload, which still happens.
+    chips = 1300;
+    act(() => socket.push(stateMessage({ handNumber: 4 })));
+    await act(() => vi.advanceTimersByTimeAsync(RESULTS_SYNC_MS[1] - RESULTS_SYNC_MS[0]));
     await waitFor(() => expect(bar()).toHaveTextContent('1,300'));
-    expect(leaderboardCalls()).toBe(2);
-    vi.useRealTimers();
+    expect(leaderboardCalls()).toBe(3);
+
+    // A result that arrives even later shows when I come back to the window.
+    chips = 1450;
+    act(() => window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(bar()).toHaveTextContent('1,450'));
+    expect(leaderboardCalls()).toBe(4);
   });
+
+  it.each([true, false])(
+    'returns to the same waiting room after the host pauses (host: %s)',
+    async (host) => {
+      const fetch = mockServices({
+        'GET /tables/K7QX2M': () => json(200, { ...TABLE, createdBy: host ? ME : SOFIA }),
+        'POST /tables/K7QX2M/pause': () => json(200, { ...TABLE, paused: true }),
+      });
+      const seats = stateMessage().seats.map((seat, i) => ({ ...seat, stack: i ? 0 : 2000 }));
+      const state = stateMessage({ stage: 'complete', currentPlayer: null, paused: false, seats });
+      const socket = await renderLive(state, null);
+      expect(screen.getByRole('heading', { name: 'Not enough players with chips' })).toBeVisible();
+      if (host) {
+        fireEvent.click(button('Back to table lobby'));
+        await waitFor(() => {
+          const call = fetch.mock.calls.find(([url]) => url.endsWith('/tables/K7QX2M/pause'));
+          expect(JSON.parse(call[1].body)).toEqual({ playerId: ME });
+        });
+      } else {
+        expect(screen.queryByRole('button', { name: 'Back to table lobby' })).toBeNull();
+      }
+      socket.push({ ...state, paused: true });
+      expect(await screen.findByRole('heading', { name: 'Table lobby' })).toBeVisible();
+    },
+  );
+
+  it.each([true, false])(
+    'finishes the active hand before returning to the lobby (host: %s)',
+    async (host) => {
+      const fetch = mockServices({
+        'GET /tables/K7QX2M': () => json(200, { ...TABLE, createdBy: host ? ME : SOFIA }),
+        'POST /tables/K7QX2M/pause': () => json(200, { ...TABLE, paused: true }),
+      });
+      const state = stateMessage({ paused: false });
+      const socket = await renderLive(state);
+      if (host) {
+        fireEvent.click(button('Back to table lobby'));
+        await waitFor(() => {
+          const call = fetch.mock.calls.find(([url]) => url.endsWith('/tables/K7QX2M/pause'));
+          expect(JSON.parse(call[1].body)).toEqual({ playerId: ME });
+        });
+      } else {
+        expect(screen.queryByRole('button', { name: 'Back to table lobby' })).toBeNull();
+      }
+
+      socket.push({ ...state, paused: true });
+      expect(
+        screen.getByText('Everyone will return to the table lobby after this hand.'),
+      ).toHaveAttribute('role', 'status');
+      expect(button('Call 10')).toBeEnabled();
+      expect(screen.queryByRole('heading', { name: 'Table lobby' })).toBeNull();
+
+      socket.push({ ...state, stage: 'complete', paused: true, currentPlayer: null });
+      expect(await screen.findByRole('heading', { name: 'Table lobby' })).toBeVisible();
+    },
+  );
 
   it('says when the connection drops and opens a new one', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -297,6 +371,66 @@ describe('TablePage', () => {
     await vi.advanceTimersByTimeAsync(1000);
     expect(FakeSocket.all).toHaveLength(2);
     vi.useRealTimers();
+  });
+
+  it('shows what each player just did next to their seat', async () => {
+    mockServices();
+    await renderLive(
+      stateMessage({
+        currentPlayer: SOFIA,
+        seats: [
+          {
+            seat: 0,
+            playerId: ME,
+            name: 'Alex',
+            stack: 960,
+            bet: 40,
+            status: 'active',
+            lastAction: { type: 'raise', amount: 40, to: 40 },
+          },
+          { seat: 1, playerId: SOFIA, name: 'Sofía', stack: 970, bet: 10, status: 'active' },
+        ],
+      }),
+      privateMessage({ legalActions: [], minRaise: null, maxRaise: null }),
+    );
+
+    expect(screen.getByText('Raised to 40')).toBeInTheDocument();
+    expect(screen.getByText('Thinking…')).toBeInTheDocument();
+  });
+
+  it('shows how many chips each player has put in during the hand', async () => {
+    mockServices();
+    await renderLive(
+      stateMessage({
+        seats: [
+          {
+            seat: 0,
+            playerId: ME,
+            name: 'Alex',
+            stack: 880,
+            bet: 40,
+            invested: 120,
+            status: 'active',
+          },
+          {
+            seat: 1,
+            playerId: SOFIA,
+            name: 'Sofía',
+            stack: 970,
+            bet: 0,
+            invested: 0,
+            status: 'active',
+          },
+        ],
+      }),
+    );
+
+    expect(screen.getByText('In this hand 120')).toBeInTheDocument();
+    expect(
+      screen.getByLabelText('You, 880 chips, Your turn, 120 in this hand'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/In this hand 0/)).toBeNull();
+    expect(screen.getAllByText(/^In this hand /)).toHaveLength(1);
   });
 
   it('stops reconnecting when the table no longer exists', async () => {
@@ -339,7 +473,7 @@ describe('TablePage', () => {
     mockServices({ 'GET /tables/K7QX2M': () => json(200, { ...TABLE, seats: [TABLE.seats[1]] }) });
     renderTable();
 
-    expect(await screen.findByRole('heading', { name: 'Waiting room' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Table lobby' })).toBeInTheDocument();
   });
 
   it('explains a table that does not exist', async () => {
@@ -356,7 +490,7 @@ describe('TablePage', () => {
     renderTable();
 
     fireEvent.click(button('Leave table'));
-    expect(await screen.findByRole('heading', { name: 'Lobby' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Main menu' })).toBeInTheDocument();
   });
 
   it('lists the gestures, dimming the ones I cannot use this turn', async () => {
@@ -454,6 +588,7 @@ describe('TablePage video', () => {
     socket.push({
       type: 'signal',
       from: EARLY,
+      fromConnection: 2,
       to: ME,
       data: { description: { type: 'offer', sdp: '' } },
     });
@@ -509,34 +644,104 @@ describe('useTableSocket signals', () => {
   const hook = (code = 'K7QX2M') =>
     renderHook(({ table }) => useTableSocket(table, ME), { initialProps: { table: code } });
 
-  it('sends the signals made before the socket opened, once it opens', () => {
+  it('starts signaling after admission and drops signals for an outdated socket', () => {
     const { result } = hook();
-    act(() => result.current.send(SOFIA, { candidate: { candidate: 'c' } }));
     const socket = FakeSocket.latest;
-    expect(socket.sent).toEqual([]);
     socket.open();
-    expect(socket.sent).toEqual([
-      { type: 'signal', to: SOFIA, data: { candidate: { candidate: 'c' } } },
-    ]);
+    const data = { candidate: { candidate: 'c' } };
+    act(() => result.current.send(SOFIA, data, 2));
+    expect(socket.sent).toEqual([]);
+    socket.push({ type: 'video-peers', peers: { [ME]: 1, [SOFIA]: 2 } });
+    act(() => result.current.send(SOFIA, data, 2));
+    socket.push({ type: 'video-peers', peers: { [ME]: 1, [SOFIA]: 3 } });
+    act(() => result.current.send(SOFIA, data, 2));
+    expect(socket.sent).toEqual([{ type: 'signal', to: SOFIA, toConnection: 2, data }]);
   });
 
-  it('forgets the queued signals when the socket closes for good', () => {
+  it('clears the video roster on disconnect and ignores late messages from that socket', () => {
     const { result } = hook();
-    act(() => result.current.send(SOFIA, { candidate: { candidate: 'c' } }));
-    FakeSocket.latest.drop(4404);
+    const listener = vi.fn();
+    result.current.onVideo(listener);
+    const socket = FakeSocket.latest;
+    socket.push({ type: 'video-peers', peers: { [ME]: 1, [SOFIA]: 2 } });
+    socket.drop(4404);
     expect(result.current.connection).toBe('closed');
-    // Whatever opens next (here a fake socket of the same hook) gets none of them.
-    FakeSocket.latest.open();
-    expect(FakeSocket.latest.sent).toEqual([]);
+    expect(listener).toHaveBeenLastCalledWith({ type: 'video-peers', peers: {} });
+    socket.push({ type: 'signal', from: SOFIA, fromConnection: 2, data: {} });
+    expect(listener).toHaveBeenLastCalledWith({ type: 'video-peers', peers: {} });
+  });
+});
+
+describe('TablePage next hand', () => {
+  const over = (overrides = {}) =>
+    stateMessage({ stage: 'complete', currentPlayer: null, timerEndsAt: null, ...overrides });
+  const quiet = () => privateMessage({ legalActions: [], minRaise: null, maxRaise: null });
+  const bodyOf = (fetch, path) => {
+    const call = fetch.mock.calls.find(([url]) => url.endsWith(path));
+    return JSON.parse(call[1].body);
+  };
+
+  it('deals by itself by default, with no Next hand button', async () => {
+    mockServices();
+    await renderLive(over(), quiet());
+    expect(screen.queryByRole('button', { name: 'Next hand' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Next hand: automatic' })).toBeInTheDocument();
   });
 
-  it('does not carry queued signals over to another table', () => {
-    const { result, rerender } = hook('K7QX2M');
-    act(() => result.current.send(SOFIA, { candidate: { candidate: 'c' } }));
-    rerender({ table: 'ABC234' });
-    FakeSocket.latest.open();
-    expect(FakeSocket.latest.url).toContain('/tables/ABC234/');
-    expect(FakeSocket.latest.sent).toEqual([]);
+  it('waits for Next hand when the host turned the automatic deal off', async () => {
+    const fetch = mockServices({ 'POST /tables/K7QX2M/next-hand': () => json(200, {}) });
+    await renderLive(over({ autoNext: false }), quiet());
+    fireEvent.click(screen.getByRole('button', { name: 'Next hand' }));
+    await waitFor(() =>
+      expect(bodyOf(fetch, '/tables/K7QX2M/next-hand')).toEqual({ playerId: ME }),
+    );
+  });
+
+  it('says so while waiting between hands, and shows no button during a hand', async () => {
+    mockServices();
+    await renderLive(stateMessage({ autoNext: false, stage: 'waiting', handNumber: 0 }));
+    expect(screen.getByText('Press Next hand when you are ready')).toBeInTheDocument();
+    cleanup();
+    FakeSocket.reset();
+    await renderLive(stateMessage({ autoNext: false })); // a hand in progress
+    expect(screen.queryByRole('button', { name: 'Next hand' })).toBeNull();
+  });
+
+  it('lets the host switch the automatic deal off and on', async () => {
+    const fetch = mockServices({ 'POST /tables/K7QX2M/auto-deal': () => json(200, {}) });
+    await renderLive(over(), quiet());
+    fireEvent.click(screen.getByRole('button', { name: 'Next hand: automatic' }));
+    await waitFor(() =>
+      expect(bodyOf(fetch, '/tables/K7QX2M/auto-deal')).toEqual({
+        playerId: ME,
+        autoDeal: false,
+      }),
+    );
+  });
+
+  it('sends autoDeal true when it is already manual', async () => {
+    const fetch = mockServices({ 'POST /tables/K7QX2M/auto-deal': () => json(200, {}) });
+    await renderLive(over({ autoNext: false }), quiet());
+    fireEvent.click(screen.getByRole('button', { name: 'Next hand: manual' }));
+    await waitFor(() => expect(bodyOf(fetch, '/tables/K7QX2M/auto-deal').autoDeal).toBe(true));
+  });
+
+  it('gives the toggle to the host only, but the Next hand button to everyone', async () => {
+    mockServices({ 'GET /tables/K7QX2M': () => json(200, { ...TABLE, createdBy: SOFIA }) });
+    await renderLive(over({ autoNext: false }), quiet());
+    expect(screen.queryByRole('button', { name: /Next hand: / })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Next hand' })).toBeInTheDocument();
+  });
+
+  it('shows why the server refused it', async () => {
+    mockServices({
+      'POST /tables/K7QX2M/next-hand': () =>
+        json(409, { code: 'NOT_READY', message: 'The next hand cannot start yet' }),
+    });
+    await renderLive(over({ autoNext: false }), quiet());
+    fireEvent.click(screen.getByRole('button', { name: 'Next hand' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('The next hand cannot start yet');
+    expect(screen.getByRole('button', { name: 'Next hand' })).toBeEnabled();
   });
 });
 
@@ -612,5 +817,21 @@ describe('table helpers', () => {
     expect(seatNote({ playerId: 'a', status: 'allin' }, turn)).toBe('All-in');
     expect(seatNote({ playerId: 'a', status: 'out' }, turn)).toBe('Out of chips');
     expect(seatNote({ playerId: 'a', status: 'waiting' }, turn)).toBe('');
+  });
+
+  it('says what a player just did, except on their turn', () => {
+    const turn = { currentPlayer: 'me', myPlayerId: 'me' };
+    const note = (lastAction, extra = {}) =>
+      seatNote({ playerId: 'a', status: 'active', lastAction, ...extra }, turn);
+    expect(note({ type: 'check', amount: 0, to: 0 })).toBe('Checked');
+    expect(note({ type: 'call', amount: 25, to: 30 })).toBe('Called 25');
+    expect(note({ type: 'raise', amount: 60, to: 60 })).toBe('Raised to 60');
+    expect(note({ type: 'allIn', amount: 1000, to: 1000 }, { status: 'allin' })).toBe(
+      'All-in 1,000',
+    );
+    expect(note({ type: 'fold', amount: 0, to: 0 }, { status: 'folded' })).toBe('Folded');
+    expect(note(null, { status: 'allin' })).toBe('All-in');
+    expect(note({ type: 'call', amount: 25, to: 30 }, { playerId: 'me' })).toBe('Your turn');
+    expect(moveText(undefined)).toBe('');
   });
 });

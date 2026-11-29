@@ -73,6 +73,8 @@ describe('publicState', () => {
   it('describes a table before the first hand', () => {
     expect(publicState(table3())).toEqual({
       type: 'state',
+      paused: false,
+      autoNext: true,
       handNumber: 0,
       stage: 'waiting',
       board: [],
@@ -81,18 +83,49 @@ describe('publicState', () => {
       currentPlayer: null,
       timerEndsAt: null,
       seats: [
-        { seat: 0, playerId: 'ana', name: 'Ana', stack: 1000, bet: 0, status: 'waiting' },
-        { seat: 1, playerId: 'ben', name: 'Ben', stack: 1000, bet: 0, status: 'waiting' },
-        { seat: 2, playerId: 'cy', name: 'Cy', stack: 1000, bet: 0, status: 'waiting' },
+        {
+          seat: 0,
+          playerId: 'ana',
+          name: 'Ana',
+          stack: 1000,
+          bet: 0,
+          status: 'waiting',
+          invested: 0,
+          lastAction: null,
+        },
+        {
+          seat: 1,
+          playerId: 'ben',
+          name: 'Ben',
+          stack: 1000,
+          bet: 0,
+          status: 'waiting',
+          invested: 0,
+          lastAction: null,
+        },
+        {
+          seat: 2,
+          playerId: 'cy',
+          name: 'Cy',
+          stack: 1000,
+          bet: 0,
+          status: 'waiting',
+          invested: 0,
+          lastAction: null,
+        },
       ],
       result: null,
     });
   });
 
   it('shows blinds, the dealer, whose turn it is and the timer during a hand', () => {
-    const state = publicState(started(), { timerEndsAt: '2026-11-20T18:00:30.000Z' });
+    const state = publicState(started(), {
+      timerEndsAt: '2026-11-20T18:00:30.000Z',
+      paused: true,
+    });
     expect(state).toMatchObject({
       stage: 'preflop',
+      paused: true,
       dealer: 'ana',
       currentPlayer: 'ana',
       timerEndsAt: '2026-11-20T18:00:30.000Z',
@@ -103,6 +136,92 @@ describe('publicState', () => {
       ['ben', 995, 5, 'active'],
       ['cy', 990, 10, 'active'],
     ]);
+  });
+
+  describe('last moves', () => {
+    const moves = (table) =>
+      Object.fromEntries(publicState(table).seats.map((s) => [s.playerId, s.lastAction]));
+
+    it('are empty at the start of a hand: the blinds are not moves', () => {
+      expect(moves(started())).toEqual({ ana: null, ben: null, cy: null });
+    });
+
+    it('show what each player did in the current betting round', () => {
+      const table = play(
+        started(),
+        ['ana', { action: 'raise', amount: 30 }],
+        ['ben', { action: 'call' }],
+      );
+      expect(moves(table)).toEqual({
+        ana: { type: 'raise', amount: 30, to: 30 },
+        ben: { type: 'call', amount: 25, to: 30 },
+        cy: null,
+      });
+      const folded = play(table, ['cy', { action: 'fold' }]);
+      expect(publicState(folded).seats.find((s) => s.playerId === 'cy').status).toBe('folded');
+    });
+
+    it('start again from nothing in the next betting round', () => {
+      const table = play(
+        started(),
+        ['ana', { action: 'call' }],
+        ['ben', { action: 'call' }],
+        ['cy', { action: 'check' }],
+      );
+      expect(publicState(table).stage).toBe('flop');
+      expect(moves(table)).toEqual({ ana: null, ben: null, cy: null });
+      const checked = play(table, ['ben', { action: 'check' }]);
+      expect(moves(checked).ben).toEqual({ type: 'check', amount: 0, to: 0 });
+    });
+
+    it('keep the last round when the hand is over', () => {
+      const table = play(started(), ['ana', { action: 'fold' }], ['ben', { action: 'fold' }]);
+      const state = publicState(table);
+      expect(state.stage).toBe('complete');
+      expect(moves(table).ana).toEqual({ type: 'fold', amount: 0, to: 0 });
+      expect(moves(table).ben).toEqual({ type: 'fold', amount: 0, to: 5 });
+    });
+
+    it('show an all-in', () => {
+      const table = play(started(), ['ana', { action: 'allin' }]);
+      expect(moves(table).ana).toEqual({ type: 'allIn', amount: 1000, to: 1000 });
+    });
+  });
+
+  describe('chips put in during the hand', () => {
+    const invested = (table) =>
+      Object.fromEntries(publicState(table).seats.map((s) => [s.playerId, s.invested]));
+
+    it('starts with the blinds', () => {
+      expect(invested(started())).toEqual({ ana: 0, ben: 5, cy: 10 });
+    });
+
+    it('adds up every round, while bet is only the current one', () => {
+      const table = play(
+        started(),
+        ['ana', { action: 'raise', amount: 30 }],
+        ['ben', { action: 'call' }],
+        ['cy', { action: 'call' }],
+      );
+      expect(publicState(table).stage).toBe('flop');
+      expect(invested(table)).toEqual({ ana: 30, ben: 30, cy: 30 });
+      expect(publicState(table).seats.map((s) => s.bet)).toEqual([0, 0, 0]);
+      const bet = play(table, ['ben', { action: 'raise', amount: 50 }]);
+      expect(invested(bet)).toEqual({ ana: 30, ben: 80, cy: 30 });
+      expect(publicState(bet).seats.find((s) => s.playerId === 'ben').bet).toBe(50);
+    });
+
+    it('stays after the hand ends, and starts again with the next one', () => {
+      const over = play(started(), ['ana', { action: 'fold' }], ['ben', { action: 'fold' }]);
+      expect(publicState(over).stage).toBe('complete');
+      expect(invested(over)).toEqual({ ana: 0, ben: 5, cy: 10 });
+      // The button moved on, so the blinds did too.
+      expect(invested(startNextHand(over, { deck }))).toEqual({ ana: 10, ben: 0, cy: 5 });
+    });
+
+    it('is 0 for everyone before the first hand', () => {
+      expect(invested(table3())).toEqual({ ana: 0, ben: 0, cy: 0 });
+    });
   });
 
   it('never contains hole cards during a hand', () => {
