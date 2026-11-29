@@ -733,7 +733,10 @@ describe('TablePage next hand', () => {
     mockServices();
     await renderLive(over(), quiet());
     expect(screen.queryByRole('button', { name: 'Next hand' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Auto deal' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Auto deal' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
   });
 
   it('waits for Next hand when the host turned the automatic deal off', async () => {
