@@ -13,6 +13,7 @@ import {
   GesturePreview,
   GestureRing,
   gestureMessage,
+  useHoldProgress,
 } from './GesturePanel.jsx';
 import { TIMING } from './detector.js';
 import { useGestures } from './useGestures.js';
@@ -333,6 +334,8 @@ function LearnedBar({ learned, total }) {
  */
 function CameraStage({ gestures, previewStream, current, holdMs, retry }) {
   const message = gestureMessage(gestures, { myTurn: true });
+  // The ring and the countdown both follow the clock between camera frames, so they move together.
+  const progress = useHoldProgress(gestures);
   if (gestures.status !== 'on') {
     const notice = (
       <>
@@ -359,7 +362,7 @@ function CameraStage({ gestures, previewStream, current, holdMs, retry }) {
     );
   }
 
-  const { action, progress, raising, raiseAmount } = gestures;
+  const { action, raising, raiseAmount } = gestures;
   let title = message;
   let detail = `Try: ${LESSONS[current].short.toLowerCase()}`;
   if (action) {

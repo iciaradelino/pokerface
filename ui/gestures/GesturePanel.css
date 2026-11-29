@@ -141,21 +141,9 @@
 }
 
 .gesture-ring__bar {
+  /* Green for every gesture: the label next to it says which one */
   stroke: var(--color-lime);
   stroke-linecap: round;
-  transition: stroke-dashoffset 0.12s linear;
-}
-
-.gesture-ring__bar--fold {
-  stroke: var(--color-negative);
-}
-
-.gesture-ring__bar--call {
-  stroke: var(--color-call);
-}
-
-.gesture-ring__bar--allin {
-  stroke: var(--color-chip);
 }
 
 @media (max-width: 640px) {

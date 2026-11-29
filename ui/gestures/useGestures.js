@@ -15,6 +15,8 @@ const STARTING = {
   stream: null,
   action: null,
   progress: 0,
+  startedAt: null,
+  holdMs: null,
   raising: false,
   raiseAmount: null,
   cooling: false,
@@ -38,7 +40,8 @@ const STARTING = {
  *   holdMs         how long call, fold and all-in must be held (the profile's "Hold to confirm");
  *                  a change applies straight away, without restarting the camera
  *
- * Returns { status, problem, stream, action, progress, raising, raiseAmount, cooling, hand, retry }:
+ * Returns { status, problem, stream, action, progress, startedAt, holdMs, raising, raiseAmount,
+ * cooling, hand, retry } (startedAt and holdMs time the hold, see detector.js):
  *   hand     true while a hand is in view (the tutorial's "Hand tracked")
  *   status   "off" | "starting" | "on" | "error"
  *   problem  with "error": "denied" (camera blocked), "unavailable" (no camera) or "model"
@@ -138,9 +141,9 @@ export function useGestures({
 
     function publish(last, out) {
       const { onFire, onProgress, onRaiseAmount } = callbacks.current;
-      // 40 steps fill the ring smoothly (the CSS eases between them) without re-rendering the page
-      // on every frame.
-      const progress = Math.round(out.progress * 40) / 40;
+      // 20 steps save re-rendering the page on every frame; the ring fills itself in between
+      // (useHoldProgress in GesturePanel.jsx).
+      const progress = Math.round(out.progress * 20) / 20;
       const next = { ...last, ...out, progress };
       delete next.fired;
       if (next.action !== last.action || next.progress !== last.progress) {

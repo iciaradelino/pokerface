@@ -10,7 +10,12 @@ import {
 } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { GESTURE_CAMERA, useGestures } from '../gestures/useGestures.js';
-import { GesturePanel, GestureRing, gestureMessage } from '../gestures/GesturePanel.jsx';
+import {
+  GesturePanel,
+  GestureRing,
+  gestureMessage,
+  useHoldProgress,
+} from '../gestures/GesturePanel.jsx';
 import { TablePage } from '../src/pages/TablePage.jsx';
 import { clearPlayerId, savePlayerId } from '../src/player.js';
 import { FakeSocket } from './fakeSocket.js';
@@ -272,6 +277,23 @@ describe('GesturePanel', () => {
       'Raise to 1,500. Close your fist to confirm.',
     );
     expect(say({})).toBe('Show a gesture.');
+  });
+
+  it('fills the ring on the clock between camera frames, a little ahead of the last one', () => {
+    // A slow laptop: the last frame said 20% at 200 ms into the hold
+    const held = { action: 'call', progress: 0.2, startedAt: 0, holdMs: 1000 };
+    clock = 200;
+    const { result, rerender } = renderHook((gestures) => useHoldProgress(gestures), {
+      initialProps: held,
+    });
+    runFrames(200); // no new frame from the camera, but the screen refreshes
+    expect(result.current).toBeCloseTo(0.4);
+    runFrames(600); // still nothing: it stops leadMs past the last frame
+    expect(result.current).toBeCloseTo(0.65);
+    rerender({ ...held, progress: 0.9 }); // the next frame catches up
+    expect(result.current).toBeCloseTo(1);
+    rerender({ action: null, progress: 0, startedAt: null, holdMs: null });
+    expect(result.current).toBe(0);
   });
 
   it('draws the hold progress as a ring', () => {

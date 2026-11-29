@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { formatChips } from '../src/components/Chips.jsx';
 import { Icon } from '../src/components/Icon.jsx';
+import { TIMING } from './detector.js';
 import './GesturePanel.css';
 
 export const ACTION_LABELS = {
@@ -39,6 +40,34 @@ export function gestureMessage(gestures, { myTurn }) {
   return 'Show a gesture.';
 }
 
+/**
+ * How full the ring is right now, 0..1. The detector only moves on when MediaPipe has read a camera
+ * frame, which a slow laptop manages a few times a second, so the ring would jump. In between, it
+ * fills on the clock from when the hold started (startedAt, holdMs), up to TIMING.leadMs ahead of
+ * the last frame, so it sweeps smoothly in step with the "Keep holding… 0.6 s" countdown.
+ */
+export function useHoldProgress({ action, progress = 0, startedAt = null, holdMs = null }) {
+  const timed = Boolean(action) && startedAt !== null && holdMs > 0;
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    if (!timed) return undefined;
+    let running = true;
+    let frame = requestAnimationFrame(function tick() {
+      if (!running) return;
+      setNow(performance.now());
+      frame = requestAnimationFrame(tick);
+    });
+    return () => {
+      running = false;
+      cancelAnimationFrame(frame);
+    };
+  }, [timed, startedAt]);
+  if (!action) return 0;
+  if (!timed) return progress;
+  const onTheClock = Math.min((now - startedAt) / holdMs, progress + TIMING.leadMs / holdMs);
+  return Math.min(1, Math.max(progress, onTheClock));
+}
+
 /** Progress ring for the gesture being held. */
 export function GestureRing({ action, progress, size = 96, label }) {
   const r = size / 2 - 6;
@@ -74,7 +103,8 @@ export function GestureRing({ action, progress, size = 96, label }) {
  * amount while an open palm picks it. Nothing when no gesture is seen.
  */
 export function GestureHold({ gestures, size = 96 }) {
-  const { action, progress, raising, raiseAmount } = gestures;
+  const { action, raising, raiseAmount } = gestures;
+  const progress = useHoldProgress(gestures);
   if (!action && !raising) return null;
   const label = raising
     ? `${ACTION_LABELS.raise} ${formatChips(raiseAmount)}`
