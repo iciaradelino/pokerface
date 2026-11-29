@@ -587,7 +587,7 @@ function SeatSpot({
                 <path d="M26 90c0-20 15-32 34-32s34 12 34 32Z" />
               </svg>
             </VideoTile>
-            {gestures?.status === 'on' && <GestureHold gestures={gestures} size={24} />}
+            {gestures?.status === 'on' && <GestureHold gestures={gestures} size={72} />}
             {/* Face-down cards in the corner of everyone else still in the hand */}
             {!isMe && hasCards && !holeCards?.length && (
               <span className="seat__backs" aria-hidden="true">

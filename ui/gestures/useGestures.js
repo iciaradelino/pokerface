@@ -14,7 +14,6 @@ const STARTING = {
   problem: null,
   stream: null,
   action: null,
-  progress: 0,
   raising: false,
   raiseAmount: null,
   cooling: false,
@@ -38,7 +37,14 @@ const STARTING = {
  *   holdMs         how long call, fold and all-in must be held (the profile's "Hold to confirm");
  *                  a change applies straight away, without restarting the camera
  *
- * Returns { status, problem, stream, action, progress, raising, raiseAmount, cooling, hand, retry }:
+ * Returns { status, problem, stream, action, raising, raiseAmount, cooling, hand, watchHold,
+ * readHold, retry }:
+ *   action     the gesture being held, or null; the page re-renders when it changes
+ *   watchHold  (listener) => unsubscribe. The listener gets { action, progress } on every camera
+ *              frame, straight from the detection loop, like the prototype drew its ring on a
+ *              canvas in the same loop. The rings use it to fill without re-rendering the page,
+ *              which on a slow laptop lagged so far behind that an action fired before its ring
+ *              had filled. readHold() returns the latest { action, progress }.
  *   hand     true while a hand is in view (the tutorial's "Hand tracked")
  *   status   "off" | "starting" | "on" | "error"
  *   problem  with "error": "denied" (camera blocked), "unavailable" (no camera) or "model"
@@ -56,6 +62,7 @@ export function useGestures({
   holdMs = TIMING.holdMs,
 }) {
   const [view, setView] = useState(STARTING);
+  const [hold] = useState(createHoldChannel);
   const [attempt, setAttempt] = useState(0);
   const turnRef = useRef(turn);
   const callbacks = useRef({ onFire, onProgress, onRaiseAmount });
@@ -136,15 +143,20 @@ export function useGestures({
       return undefined;
     }
 
+    let step = { action: null, progress: 0 };
+
     function publish(last, out) {
       const { onFire, onProgress, onRaiseAmount } = callbacks.current;
-      // 20 steps are plenty for a ring, and save re-rendering the page on every frame.
+      hold.set(out.action, out.progress); // the rings, on this very frame
+      // onProgress in 20 steps, as before
       const progress = Math.round(out.progress * 20) / 20;
-      const next = { ...last, ...out, progress };
-      delete next.fired;
-      if (next.action !== last.action || next.progress !== last.progress) {
-        onProgress?.(next.action, next.progress);
+      if (out.action !== step.action || progress !== step.progress) {
+        step = { action: out.action, progress };
+        onProgress?.(out.action, progress);
       }
+      const next = { ...last, ...out };
+      delete next.fired;
+      delete next.progress; // not React state: watchHold carries it
       if (next.raiseAmount !== null && next.raiseAmount !== last.raiseAmount) {
         onRaiseAmount?.(next.raiseAmount);
       }
@@ -160,12 +172,33 @@ export function useGestures({
       cancelAnimationFrame(frame);
       ownStream?.getTracks().forEach((track) => track.stop());
       video.srcObject = null;
+      hold.set(null, 0);
       setView(STARTING);
     };
-  }, [enabled, stream, cameraPending, cameraError, attempt]);
+  }, [enabled, stream, cameraPending, cameraError, attempt, hold]);
 
   const retry = () => setAttempt((n) => n + 1);
-  if (!enabled) return { ...STARTING, status: 'off', retry };
-  if (cameraError) return { ...STARTING, status: 'error', problem: cameraError, retry };
-  return { ...view, retry };
+  const live = { watchHold: hold.watch, readHold: hold.read, retry };
+  if (!enabled) return { ...STARTING, status: 'off', ...live };
+  if (cameraError) return { ...STARTING, status: 'error', problem: cameraError, ...live };
+  return { ...view, ...live };
+}
+
+/** The hold as it is on the latest camera frame, for listeners that draw it straight away. */
+function createHoldChannel() {
+  let value = { action: null, progress: 0 };
+  const listeners = new Set();
+  return {
+    read: () => value,
+    watch(listener) {
+      listeners.add(listener);
+      listener(value);
+      return () => listeners.delete(listener);
+    },
+    set(action, progress) {
+      if (action === value.action && progress === value.progress) return;
+      value = { action, progress };
+      listeners.forEach((listener) => listener(value));
+    },
+  };
 }
