@@ -267,6 +267,15 @@ export function createTablesRepository(pool) {
       return result.rowsAffected[0] > 0;
     },
 
+    /** Makes another player the host (stored as created_by), e.g. when the host leaves. */
+    async setHost(id, playerId) {
+      await pool
+        .request()
+        .input('id', sql.Char(6), id)
+        .input('playerId', sql.UniqueIdentifier, playerId)
+        .query('UPDATE dbo.tables SET created_by = @playerId WHERE id = @id');
+    },
+
     /** Returns false if the table does not exist. */
     async setPaused(id, paused) {
       const result = await pool

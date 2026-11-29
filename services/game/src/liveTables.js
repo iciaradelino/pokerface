@@ -27,6 +27,10 @@ export const TURN_MS = 120_000;
  * Every change to a table goes through its own queue, so a join, a leave or the start of a hand
  * never interleaves with a hand being saved. Different tables never wait for each other.
  *
+ * The host (the table's creator at first, `created_by`) can start, pause, delete and remove
+ * players. When the host leaves, the next player seated after them, in seat order, becomes the
+ * host at once, so the table never ends up without one.
+ *
  * Statuses returned to the routes:
  *   join:   'joined' | 'already_seated' | 'full' | 'chip_limit' | 'not_found'   (+ seatIndex)
  *   leave:  'left' | 'leaving' (at the end of the current hand) | 'not_seated' | 'not_found'
@@ -78,6 +82,7 @@ export function createLiveTables({
     const entry = {
       id,
       paused: stored.paused,
+      host: stored.createdBy,
       autoNext: true, // not stored: a restart goes back to dealing by itself
       game: restoreEngineTable(stored, lastHandNumber),
       savedHandNumber: lastHandNumber,
@@ -160,6 +165,7 @@ export function createLiveTables({
     timerEndsAt: timerEndsAt(entry),
     paused: entry.paused,
     autoNext: entry.autoNext,
+    host: entry.host,
   });
   const stateOf = (entry) => publicState(entry.game, stateOptions(entry));
 
@@ -210,8 +216,29 @@ export function createLiveTables({
     scheduleNextHand(entry);
   }
 
-  // Frees the seat now, or folds the player and frees it when the current hand ends.
+  // The next player seated after `seatIndex`, in seat order and wrapping around, who is staying
+  // at the table. Null if there is nobody else.
+  function nextSeated(game, seatIndex) {
+    const count = game.seats.length;
+    for (let step = 1; step < count; step++) {
+      const seat = game.seats[(seatIndex + step) % count];
+      if (seat && !seat.leaving) return seat.id;
+    }
+    return null;
+  }
+
+  // Frees the seat now, or folds the player and frees it when the current hand ends. If the
+  // player was the host, the next player in seat order becomes the host straight away.
   async function standUpPlayer(entry, playerId) {
+    if (playerId === entry.host) {
+      const seatIndex = entry.game.seats.findIndex((seat) => seat?.id === playerId);
+      const next = nextSeated(entry.game, seatIndex);
+      if (next) {
+        await tables.setHost(entry.id, next);
+        entry.host = next;
+        log('host_changed', { tableId: entry.id });
+      }
+    }
     const inHand =
       isHandInProgress(entry.game) && entry.game.hand.players.some((p) => p.id === playerId);
     if (!inHand) await tables.removeSeat(entry.id, playerId);

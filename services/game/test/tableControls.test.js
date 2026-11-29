@@ -172,3 +172,53 @@ describe('POST /tables/:id/kick and /readmit', () => {
     expect((await kick(ana, ben)).status).toBe(404);
   });
 });
+
+describe('when the host leaves', () => {
+  const host = () => tables.rows.get('K7QX2M').createdBy;
+  const stateHost = async (playerId) => (await live.view('K7QX2M', playerId)).state.host;
+
+  it('makes the next player in seat order the host, who can then control the table', async () => {
+    await join(ben);
+    await join(cleo);
+    expect(await stateHost(ben)).toBe(ana);
+    expect((await leave(ana)).body).toEqual({ leftNow: true });
+    expect(host()).toBe(ben);
+    expect(await stateHost(cleo)).toBe(ben);
+    expect((await pause(ben)).status).toBe(200);
+    expect((await pause(cleo)).status).toBe(403);
+  });
+
+  it('wraps around the table to find the next player', async () => {
+    await join(ben); // seat 1
+    await join(cleo); // seat 2
+    await leave(ana); // Ben (seat 1) is next after seat 0.
+    await join(ana); // Ana sits down again at seat 0.
+    await leave(ben); // Cleo (seat 2) is next after seat 1.
+    expect(host()).toBe(cleo);
+    await leave(cleo); // Nobody after seat 2, so it wraps to Ana at seat 0.
+    expect(host()).toBe(ana);
+  });
+
+  it('passes it on at once when the host leaves mid-hand', async () => {
+    await join(ben);
+    await join(cleo);
+    await startHand();
+    expect((await leave(ana)).body.leftNow).toBe(false); // Ana is folded; the hand goes on.
+    expect(host()).toBe(ben);
+    expect((await pause(ben)).status).toBe(200);
+  });
+
+  it('skips a player who is already leaving', async () => {
+    await join(ben);
+    await join(cleo);
+    await startHand();
+    expect((await leave(ben)).body.leftNow).toBe(false); // Ben leaves when the hand ends.
+    await leave(ana);
+    expect(host()).toBe(cleo);
+  });
+
+  it('keeps the host when nobody else is at the table', async () => {
+    expect((await leave(ana)).status).toBe(200);
+    expect(host()).toBe(ana);
+  });
+});
