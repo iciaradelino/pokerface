@@ -576,8 +576,14 @@
   gap: var(--space-4);
 }
 
-.action-bar__toggle {
+.action-bar__toggle,
+.action-bar__next {
   flex-shrink: 0;
+}
+
+/* Next hand sits beside the buttons' toggle, pushed to the right with it */
+.action-bar__next {
+  margin-left: auto;
 }
 
 /* Raise picker beside the buttons when there is room, under them when not */
