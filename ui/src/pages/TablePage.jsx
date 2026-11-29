@@ -4,7 +4,6 @@ import { gameApi } from '../api/gameApi.js';
 import { ApiError } from '../api/http.js';
 import { playersApi } from '../api/playersApi.js';
 import { playerColour } from '../components/Avatar.jsx';
-import { Button } from '../components/Button.jsx';
 import { BlindButton, ChipAmount, DealerButton, formatChips } from '../components/Chips.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { Logo } from '../components/Logo.jsx';
@@ -253,14 +252,13 @@ export function TablePage() {
       <header className="table-bar">
         <div className="row table-bar__info">
           <Logo />
-          <span className="table-bar__title">Private table</span>
           <CopyCode code={code} />
           {table && (
             <span className="table-bar__pill tabular">
               Blinds {formatChips(table.smallBlind)} / {formatChips(table.bigBlind)}
             </span>
           )}
-          <span className="table-bar__pill">{handLabel}</span>
+          <span className="table-bar__pill table-bar__hand">{handLabel}</span>
         </div>
         <div className="row table-bar__me">
           {player && (
@@ -272,7 +270,7 @@ export function TablePage() {
           )}
           <button
             type="button"
-            className="table-bar__icon-btn table-bar__icon-btn--toggle"
+            className="table-bar__btn table-bar__btn--icon table-bar__btn--toggle"
             onClick={() => setRankingsOpen(!rankingsOpen)}
             aria-pressed={rankingsOpen}
             aria-controls="hand-rankings"
@@ -284,7 +282,7 @@ export function TablePage() {
           {video.hasMic && (
             <button
               type="button"
-              className="table-bar__icon-btn"
+              className="table-bar__btn table-bar__btn--icon table-bar__btn--mute"
               onClick={video.toggleMic}
               aria-pressed={!video.micOn}
               aria-label={video.micOn ? 'Mute' : 'Unmute'}
@@ -294,9 +292,10 @@ export function TablePage() {
             </button>
           )}
           {isHost && live && (
-            <Button
-              variant="outline"
-              aria-pressed={manual}
+            <button
+              type="button"
+              className="table-bar__btn table-bar__btn--toggle"
+              aria-pressed={!manual}
               disabled={dealing}
               title={
                 manual
@@ -305,21 +304,23 @@ export function TablePage() {
               }
               onClick={() => changeDealing(() => gameApi.setAutoDeal(code, playerId, manual))}
             >
-              {manual ? 'Next hand: manual' : 'Next hand: automatic'}
-            </Button>
+              Auto deal
+            </button>
           )}
           {isHost && (
-            <Button
-              variant={outOfPlayers ? 'lime' : 'outline'}
+            <button
+              type="button"
+              className={`table-bar__btn${outOfPlayers ? ' table-bar__btn--lime' : ''}`}
               onClick={returnToRoom}
               disabled={returning || live?.paused}
+              title="Finish this hand, then send everyone back to the table lobby"
             >
-              {returning || live?.paused ? 'Returning…' : 'Back to table lobby'}
-            </Button>
+              {returning || live?.paused ? 'Returning…' : 'Back to lobby'}
+            </button>
           )}
-          <Button variant="outline" onClick={() => navigate('/menu')}>
+          <button type="button" className="table-bar__btn" onClick={() => navigate('/menu')}>
             Leave table
-          </Button>
+          </button>
         </div>
       </header>
 
