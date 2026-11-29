@@ -69,6 +69,21 @@
   --color-table-edge: #0f1a14;
   --color-chip: #ff5fa2;
   --color-chip-edge: #ffd6e8;
+  /* Chip colours by value (face, and the darker edge that gives the stack its thickness) */
+  --chip-white: #f4f1ea;
+  --chip-white-side: #b9b3a4;
+  --chip-red: #e0245e;
+  --chip-red-side: #8f1239;
+  --chip-green: #2f9e5b;
+  --chip-green-side: #1a6035;
+  --chip-black: #2b2f3a;
+  --chip-black-side: #0d0f14;
+  --chip-purple: #8a5cf6;
+  --chip-purple-side: #5030a8;
+  --chip-yellow: #ffc93c;
+  --chip-yellow-side: #b88a00;
+  --chip-gold: #e8a33d;
+  --chip-gold-side: #8a5a10;
   --color-dealer: #ffc93c;
   --color-on-dealer: #2a1e00;
   --color-small-blind: #8fb3ff;

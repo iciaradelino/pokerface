@@ -1,23 +1,103 @@
+/* Chips and the amount, side by side. --chip-size is the width of one chip. */
 .chip-amount {
+  --chip-size: 26px;
   display: inline-flex;
-  align-items: center;
+  align-items: flex-end;
   gap: var(--space-2);
-  min-height: 28px;
-  padding: 0 var(--space-3) 0 var(--space-1);
+}
+
+.chip-amount__text {
+  padding: 2px var(--space-3);
   border-radius: var(--radius-pill);
   background: var(--color-table-edge);
   color: #ffffff;
   font-size: var(--text-small);
   font-weight: 700;
+  line-height: 1.5;
 }
 
-.chip-amount__chip {
-  width: 20px;
-  height: 20px;
-  border: 2px dashed var(--color-chip-edge);
+.chip-stacks {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+/* One stack: chips piled up. Each chip is a flat ellipse (a disc seen from above at an angle)
+   whose box-shadow is its thickness, so every chip sits one step higher than the one below. */
+.chip-stack {
+  --chip-h: 4px; /* thickness of one chip */
+  --chip-face: var(--chip-white);
+  --chip-side: var(--chip-white-side);
+  position: relative;
+  display: block;
+  width: var(--chip-size);
+  /* Room for the tallest stack (7 chips) so stacks of different heights line up at the bottom */
+  height: calc(var(--chip-size) * 0.55 + var(--chip-h) * 7);
+  filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.35));
+}
+
+.chip-stack--red {
+  --chip-face: var(--chip-red);
+  --chip-side: var(--chip-red-side);
+}
+.chip-stack--green {
+  --chip-face: var(--chip-green);
+  --chip-side: var(--chip-green-side);
+}
+.chip-stack--black {
+  --chip-face: var(--chip-black);
+  --chip-side: var(--chip-black-side);
+}
+.chip-stack--purple {
+  --chip-face: var(--chip-purple);
+  --chip-side: var(--chip-purple-side);
+}
+.chip-stack--yellow {
+  --chip-face: var(--chip-yellow);
+  --chip-side: var(--chip-yellow-side);
+}
+.chip-stack--gold {
+  --chip-face: var(--chip-gold);
+  --chip-side: var(--chip-gold-side);
+}
+
+.chip3d {
+  position: absolute;
+  left: 0;
+  bottom: calc(var(--level) * var(--chip-h));
+  width: 100%;
+  height: calc(var(--chip-size) * 0.55);
   border-radius: 50%;
-  background: var(--color-chip);
-  box-shadow: 0 0 0 2px var(--color-chip);
+  background: var(--chip-face);
+  box-shadow:
+    inset 0 -1px 0 rgba(0, 0, 0, 0.3),
+    0 var(--chip-h) 0 var(--chip-side);
+  animation: chip-drop 220ms ease-out backwards;
+  animation-delay: calc(var(--level) * 35ms);
+}
+
+/* The dashed ring and the lighter centre of a casino chip */
+.chip3d::before {
+  content: '';
+  position: absolute;
+  inset: 12% 8%;
+  border: 2px dashed rgba(255, 255, 255, 0.85);
+  border-radius: 50%;
+}
+
+.chip3d::after {
+  content: '';
+  position: absolute;
+  inset: 32% 30%;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.28);
+}
+
+@keyframes chip-drop {
+  from {
+    transform: translateY(-10px);
+    opacity: 0;
+  }
 }
 
 .dealer-button {
