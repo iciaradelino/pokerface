@@ -26,6 +26,30 @@ describe('hand categories', () => {
   });
 });
 
+describe('hand descriptions', () => {
+  it.each([
+    ['Ah Kh Qh Jh Th', 'Royal Flush'],
+    ['9c 8c 7c 6c 5c', 'Straight Flush, Nine high'],
+    ['Ad 2d 3d 4d 5d', 'Straight Flush, Five high'],
+    ['9c 9d 9h 9s 2c', 'Four Nines'],
+    ['Kc Kd Ks 7h 7c', 'Full House, Kings full of Sevens'],
+    ['2d 7d 9d Jd Ad', 'Flush, Ace high'],
+    ['5c 6d 7h 8s 9c', 'Straight, Nine high'],
+    ['Ac 2d 3h 4s 5c', 'Straight, Five high'],
+    ['Qc Qd Qh 4s 2c', 'Three Queens'],
+    ['Jc Jd 4h 4s 2c', 'Two Pair, Jacks and Fours'],
+    ['6c 6d 8h 4s 2c', 'Pair of Sixes'],
+    ['Ac Jd 8h 4s 2c', 'Ace high'],
+  ])('%s is "%s"', (cards, description) => {
+    expect(best(cards).description).toBe(description);
+  });
+
+  it('describes the best five of seven cards', () => {
+    expect(best('Ac Ad Kc Kd 2c 2d 7h').description).toBe('Two Pair, Aces and Kings');
+    expect(best('Ts Tc Td 4h 4c 4d 9s').description).toBe('Full House, Tens full of Fours');
+  });
+});
+
 describe('comparisons', () => {
   it('ranks categories', () => {
     expect(beats('2c 2d 3h 4s 5c', 'Ac Kd Qh Js 9c')).toBe(true);
