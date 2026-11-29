@@ -134,7 +134,12 @@ function publicResult(result) {
     handNumber: result.handNumber,
     showdown: result.showdown,
     winners: result.pots.flatMap((pot) =>
-      pot.winners.map((w) => ({ playerId: w.id, amount: w.amount, handName: w.handName })),
+      pot.winners.map((w) => ({
+        playerId: w.id,
+        amount: w.amount,
+        handName: w.handName,
+        handDescription: w.handDescription,
+      })),
     ),
     revealed: structuredClone(result.revealed),
   };

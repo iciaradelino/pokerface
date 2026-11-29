@@ -240,8 +240,8 @@ describe('publicState', () => {
     const state = publicState(table);
     expect(state.stage).toBe('complete');
     expect(state.result.winners).toEqual([
-      { playerId: 'ana', amount: 205, handName: 'Pair' },
-      { playerId: 'ana', amount: 200, handName: 'Pair' },
+      { playerId: 'ana', amount: 205, handName: 'Pair', handDescription: 'Pair of Aces' },
+      { playerId: 'ana', amount: 200, handName: 'Pair', handDescription: 'Pair of Aces' },
     ]);
   });
 
@@ -272,7 +272,7 @@ describe('publicState', () => {
     expect(state.result).toEqual({
       handNumber: 1,
       showdown: true,
-      winners: [{ playerId: 'ana', amount: 30, handName: 'Pair' }],
+      winners: [{ playerId: 'ana', amount: 30, handName: 'Pair', handDescription: 'Pair of Aces' }],
       revealed: { ana: ['As', 'Ad'], ben: ['Kc', 'Kd'] },
     });
     expect(JSON.stringify(state)).not.toContain('"7c"');
