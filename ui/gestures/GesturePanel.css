@@ -144,6 +144,8 @@
   /* Green for every gesture: the label next to it says which one */
   stroke: var(--color-lime);
   stroke-linecap: round;
+  /* Eases between camera frames; short, so the ring never trails the gesture */
+  transition: stroke-dashoffset 0.1s linear;
 }
 
 @media (max-width: 640px) {

@@ -1,7 +1,6 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { formatChips } from '../src/components/Chips.jsx';
 import { Icon } from '../src/components/Icon.jsx';
-import { TIMING } from './detector.js';
 import './GesturePanel.css';
 
 export const ACTION_LABELS = {
@@ -41,39 +40,26 @@ export function gestureMessage(gestures, { myTurn }) {
 }
 
 /**
- * How full the ring is right now, 0..1. The detector only moves on when MediaPipe has read a camera
- * frame, which a slow laptop manages a few times a second, so the ring would jump. In between, it
- * fills on the clock from when the hold started (startedAt, holdMs), up to TIMING.leadMs ahead of
- * the last frame, so it sweeps smoothly in step with the "Keep holding… 0.6 s" countdown.
+ * Progress ring for the gesture being held. With `watch` (useGestures' watchHold) it fills itself
+ * on every camera frame, straight from the detection loop, without waiting for the page to
+ * re-render; `progress` is then only where it starts.
  */
-export function useHoldProgress({ action, progress = 0, startedAt = null, holdMs = null }) {
-  const timed = Boolean(action) && startedAt !== null && holdMs > 0;
-  const [now, setNow] = useState(0);
-  useEffect(() => {
-    if (!timed) return undefined;
-    let running = true;
-    let frame = requestAnimationFrame(function tick() {
-      if (!running) return;
-      setNow(performance.now());
-      frame = requestAnimationFrame(tick);
-    });
-    return () => {
-      running = false;
-      cancelAnimationFrame(frame);
-    };
-  }, [timed, startedAt]);
-  if (!action) return 0;
-  if (!timed) return progress;
-  const onTheClock = Math.min((now - startedAt) / holdMs, progress + TIMING.leadMs / holdMs);
-  return Math.min(1, Math.max(progress, onTheClock));
-}
-
-/** Progress ring for the gesture being held. */
-export function GestureRing({ action, progress, size = 96, label }) {
+export function GestureRing({ action, progress = 0, size = 96, label, watch }) {
   const r = size / 2 - 6;
   const length = 2 * Math.PI * r;
+  const ringRef = useRef(null);
+  const barRef = useRef(null);
+  useEffect(() => {
+    if (!watch) return undefined;
+    return watch((hold) => {
+      const now = hold.action === action ? hold.progress : 0;
+      barRef.current?.setAttribute('stroke-dashoffset', String(length * (1 - now)));
+      ringRef.current?.setAttribute('aria-valuenow', String(Math.round(now * 100)));
+    });
+  }, [watch, action, length]);
   return (
     <svg
+      ref={ringRef}
       className="gesture-ring"
       width={size}
       height={size}
@@ -86,6 +72,7 @@ export function GestureRing({ action, progress, size = 96, label }) {
     >
       <circle className="gesture-ring__track" cx={size / 2} cy={size / 2} r={r} />
       <circle
+        ref={barRef}
         className={`gesture-ring__bar gesture-ring__bar--${action ?? 'none'}`}
         cx={size / 2}
         cy={size / 2}
@@ -103,9 +90,9 @@ export function GestureRing({ action, progress, size = 96, label }) {
  * amount while an open palm picks it. Nothing when no gesture is seen.
  */
 export function GestureHold({ gestures, size = 96 }) {
-  const { action, raising, raiseAmount } = gestures;
-  const progress = useHoldProgress(gestures);
+  const { action, raising, raiseAmount, watchHold, readHold } = gestures;
   if (!action && !raising) return null;
+  const progress = readHold ? readHold().progress : (gestures.progress ?? 0);
   const label = raising
     ? `${ACTION_LABELS.raise} ${formatChips(raiseAmount)}`
     : ACTION_LABELS[action];
@@ -114,6 +101,7 @@ export function GestureHold({ gestures, size = 96 }) {
       <GestureRing
         action={action ?? 'raise'}
         progress={action ? progress : 0}
+        watch={action ? watchHold : undefined}
         size={size}
         label={action ? undefined : 'Picking the raise amount'}
       />

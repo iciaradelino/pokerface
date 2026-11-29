@@ -11,10 +11,10 @@ import {
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { GESTURE_CAMERA, useGestures } from '../gestures/useGestures.js';
 import {
+  GestureHold,
   GesturePanel,
   GestureRing,
   gestureMessage,
-  useHoldProgress,
 } from '../gestures/GesturePanel.jsx';
 import { TablePage } from '../src/pages/TablePage.jsx';
 import { clearPlayerId, savePlayerId } from '../src/player.js';
@@ -109,7 +109,7 @@ describe('useGestures', () => {
     fake.hands = [hand('Thumb_Up')];
     runFrames(550); // the hold starts on the first frame, 50 ms in
     expect(result.current).toMatchObject({ action: 'call' });
-    expect(result.current.progress).toBeGreaterThan(0.3);
+    expect(result.current.readHold().progress).toBeGreaterThan(0.3);
     expect(onProgress).toHaveBeenCalledWith('call', 0.5);
     expect(onFire).not.toHaveBeenCalled();
 
@@ -279,21 +279,29 @@ describe('GesturePanel', () => {
     expect(say({})).toBe('Show a gesture.');
   });
 
-  it('fills the ring on the clock between camera frames, a little ahead of the last one', () => {
-    // A slow laptop: the last frame said 20% at 200 ms into the hold
-    const held = { action: 'call', progress: 0.2, startedAt: 0, holdMs: 1000 };
-    clock = 200;
-    const { result, rerender } = renderHook((gestures) => useHoldProgress(gestures), {
-      initialProps: held,
-    });
-    runFrames(200); // no new frame from the camera, but the screen refreshes
-    expect(result.current).toBeCloseTo(0.4);
-    runFrames(600); // still nothing: it stops leadMs past the last frame
-    expect(result.current).toBeCloseTo(0.65);
-    rerender({ ...held, progress: 0.9 }); // the next frame catches up
-    expect(result.current).toBeCloseTo(1);
-    rerender({ action: null, progress: 0, startedAt: null, holdMs: null });
-    expect(result.current).toBe(0);
+  it('fills the ring on every camera frame without re-rendering the page', async () => {
+    stubCamera();
+    let renders = 0;
+    function Page() {
+      renders += 1;
+      const gestures = useGestures({ enabled: true, turn: MY_TURN });
+      return gestures.status === 'on' ? <GestureHold gestures={gestures} /> : null;
+    }
+    render(<Page />);
+    await waitFor(() => expect(renders).toBeGreaterThan(1));
+    fake.hands = [hand('Thumb_Up')];
+    runFrames(100);
+    const ring = screen.getByRole('progressbar', { name: 'Holding Call' });
+    const before = renders;
+    const seen = [];
+    for (let i = 0; i < 8; i += 1) {
+      runFrames(100);
+      seen.push(Number(ring.getAttribute('aria-valuenow')));
+    }
+    expect(seen).toEqual([...seen].sort((a, b) => a - b)); // only goes up
+    expect(seen[0]).toBeGreaterThan(0);
+    expect(seen.at(-1)).toBeGreaterThan(seen[0] + 50); // and fills most of the way
+    expect(renders - before).toBeLessThanOrEqual(1); // the page is left alone meanwhile
   });
 
   it('draws the hold progress as a ring', () => {

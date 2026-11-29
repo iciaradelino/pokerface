@@ -12,12 +12,9 @@ export const TIMING = {
   raiseConfirmMs: 600, // the fist that confirms a raise
   cooldownMs: 1200, // nothing fires right after an action
   // A held gesture that MediaPipe misses for up to this long keeps its hold. A slow laptop only
-  // reads 3 to 6 frames a second and misreads a held thumb on some of them, so a short grace
-  // restarted the hold over and over and the ring never filled.
-  graceMs: 1000,
-  // Between frames the ring runs on, but no further than this past the last frame the gesture was
-  // seen in, so a hand that is lowered stops the ring instead of letting it fill up for nothing.
-  leadMs: 450,
+  // reads 3 to 6 frames a second and misses a held thumb on some of them; at 250 ms two missed
+  // frames restarted the hold, so the ring rarely filled. Short enough that a lowered hand ends it.
+  graceMs: 500,
   raiseTimeoutMs: 1500, // raise mode ends when no palm or fist is seen for this long
 };
 
@@ -68,8 +65,6 @@ const IDLE = Object.freeze({
   raiseAmount: null,
   cooling: false,
   fired: null,
-  startedAt: null,
-  holdMs: null,
 });
 
 /**
@@ -77,9 +72,6 @@ const IDLE = Object.freeze({
  * frame; `now` is in milliseconds. It returns:
  *   action       the gesture being held ("check", "call", "fold", "raise" or "allin"), or null
  *   progress     how far the hold is, 0..1
- *   startedAt    when the hold started (the same clock as `now`), so the ring can fill in real
- *                time between frames; null when nothing is held
- *   holdMs       how long this hold takes, with startedAt
  *   raising      true while an open palm is choosing a raise amount
  *   raiseAmount  the amount the palm points at (while raising), or null
  *   cooling      true just after an action fired
@@ -176,37 +168,27 @@ export function createDetector(timing = TIMING) {
     // The hold runs on the clock, not on frames: it is as far along as the time since it started,
     // however few frames the laptop manages. It ends when the gesture is gone for graceMs.
     if (!candidate) {
-      if (hold && now - hold.lastSeen <= timing.graceMs) return holding(raiseView, now);
+      if (hold && now - hold.lastSeen <= timing.graceMs) return holding(raiseView);
       hold = null;
       return { ...IDLE, ...raiseView };
     }
     hold ??= { action: candidate, start: now, holdMs };
     hold.lastSeen = now;
     if (now - hold.start >= hold.holdMs) return fire(candidate, now);
-    return holding(raiseView, now);
+    return holding(raiseView);
   }
 
-  function holding(raiseView, now) {
+  function holding(raiseView) {
     return {
       ...IDLE,
       ...raiseView,
       action: hold.action,
-      progress: holdProgress(hold, now, timing.leadMs),
-      startedAt: hold.start,
-      holdMs: hold.holdMs,
+      // While the gesture is missed the ring waits where it was, never ahead of the hand
+      progress: Math.min(1, (hold.lastSeen - hold.start) / hold.holdMs),
     };
   }
 
   return { update, reset };
-}
-
-/**
- * How full the ring is at `now` (0..1) for a hold { start, lastSeen, holdMs }: the time since it
- * started, running at most leadMs past the last frame the gesture was seen in.
- */
-function holdProgress({ start, lastSeen, holdMs }, now, leadMs) {
-  const until = Math.min(now, lastSeen + leadMs);
-  return clamp((until - start) / holdMs, 0, 1);
 }
 
 // Finger joints from MediaPipe's hand landmarks: [middle joint, fingertip].

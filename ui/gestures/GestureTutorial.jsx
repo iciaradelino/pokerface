@@ -13,7 +13,6 @@ import {
   GesturePreview,
   GestureRing,
   gestureMessage,
-  useHoldProgress,
 } from './GesturePanel.jsx';
 import { TIMING } from './detector.js';
 import { useGestures } from './useGestures.js';
@@ -328,14 +327,34 @@ function LearnedBar({ learned, total }) {
 }
 
 /**
+ * "Keep holding… 0.6 s", counted down on every camera frame from the detection loop, in step with
+ * the ring, without re-rendering the page.
+ */
+function HoldCountdown({ gestures, total }) {
+  const { action, watchHold, readHold } = gestures;
+  const ref = useRef(null);
+  useEffect(
+    () =>
+      watchHold((hold) => {
+        if (ref.current && hold.action === action) {
+          ref.current.textContent = holdingFor(hold.progress, total);
+        }
+      }),
+    [watchHold, action, total],
+  );
+  return <span ref={ref}>{holdingFor(readHold().progress, total)}</span>;
+}
+
+const holdingFor = (progress, total) =>
+  `Keep holding… ${(((1 - progress) * total) / 1000).toFixed(1)} s`;
+
+/**
  * The big camera picture: a "Hand tracked" badge, and a pill at the bottom with the hold ring,
  * the gesture being held and the seconds left. Before the camera is on, or when it cannot be
  * used, the message and a way to try again take its place.
  */
 function CameraStage({ gestures, previewStream, current, holdMs, retry }) {
   const message = gestureMessage(gestures, { myTurn: true });
-  // The ring and the countdown both follow the clock between camera frames, so they move together.
-  const progress = useHoldProgress(gestures);
   if (gestures.status !== 'on') {
     const notice = (
       <>
@@ -368,7 +387,7 @@ function CameraStage({ gestures, previewStream, current, holdMs, retry }) {
   if (action) {
     const total = action === 'raise' ? TIMING.raiseConfirmMs : holdMs;
     title = action === 'raise' ? `Raise ${formatChips(raiseAmount)}` : LESSONS[action].short;
-    detail = `Keep holding… ${(((1 - progress) * total) / 1000).toFixed(1)} s`;
+    detail = <HoldCountdown gestures={gestures} total={total} />;
   } else if (raising) {
     title = `Raise ${formatChips(raiseAmount)}`;
     detail = 'Move up or down, then close your fist';
@@ -387,7 +406,12 @@ function CameraStage({ gestures, previewStream, current, holdMs, retry }) {
           {gestures.hand ? 'Hand tracked' : 'No hand in view'}
         </span>
         <div className="tutorial__hold" aria-live="polite">
-          <GestureRing action={action ?? 'none'} progress={action ? progress : 0} size={44} />
+          <GestureRing
+            action={action ?? 'none'}
+            progress={action ? gestures.readHold().progress : 0}
+            watch={action ? gestures.watchHold : undefined}
+            size={44}
+          />
           <span className="stack" style={{ gap: 0 }}>
             <span className="tutorial__hold-title">{title}</span>
             <span className="tutorial__hold-detail tabular">{detail}</span>

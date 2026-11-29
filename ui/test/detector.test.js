@@ -211,15 +211,14 @@ describe('gesture detector', () => {
   it('keeps the hold through frames where the gesture is missed', () => {
     const detector = createDetector();
     const held = show(detector, [hand('Thumb_Up')], { ms: 400 });
-    // Missed for a moment: the hold carries on, on the clock, but only leadMs past the last frame
-    // the thumb was seen in, so a lowered hand does not fill the ring up for nothing.
+    // Missed for a moment: the hold is kept, and the ring waits where the hand was last seen
     const missed = show(detector, [], { from: held.now, ms: TIMING.graceMs - 100 });
-    expect(missed.out.action).toBe('call');
-    expect(missed.out.progress).toBeCloseTo((400 + TIMING.leadMs) / 1000);
-    const back = show(detector, [hand('Thumb_Up')], { from: missed.now, ms: 50 });
-    expect(back.fired).toEqual([{ action: 'call' }]); // more than a second since it started
+    expect(missed.out).toMatchObject({ action: 'call', progress: 0.4 });
+    // Seen again, it carries on from when it started
+    const back = show(detector, [hand('Thumb_Up')], { from: missed.now, ms: 200 });
+    expect(back.fired).toEqual([{ action: 'call' }]);
 
-    // Gone for longer than graceMs, the hold ends
+    // Gone for longer than graceMs (a lowered hand), the hold ends
     const lost = createDetector();
     const again = show(lost, [hand('Thumb_Up')], { ms: 600 });
     expect(lost.update([], again.now + TIMING.graceMs + 1, MY_TURN).action).toBeNull();
@@ -261,13 +260,6 @@ describe('gesture detector', () => {
     expect(detector.update([hand('Thumb_Down')], up.now, MY_TURN).action).toBe('call');
     const rest = show(detector, [hand('Thumb_Up')], { from: up.now + FRAME_MS, ms: 500 });
     expect(rest.fired).toEqual([{ action: 'call' }]);
-  });
-
-  it('says when the hold started, so the ring can fill between frames', () => {
-    const detector = createDetector();
-    const out = show(detector, [hand('Thumb_Up')], { from: 200, ms: 300 }).out;
-    expect(out).toMatchObject({ action: 'call', startedAt: 200, holdMs: TIMING.holdMs });
-    expect(detector.update([], 2000, MY_TURN)).toMatchObject({ startedAt: null, holdMs: null });
   });
 
   it('starts the hold again when the gesture changes', () => {
