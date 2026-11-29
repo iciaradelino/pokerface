@@ -240,7 +240,10 @@ describe('TablePage', () => {
     );
 
     expect(screen.getByText('Waiting for Sofía')).toBeInTheDocument();
-    expect(screen.getByLabelText('Sofía, 970 chips, Thinking…')).toBeInTheDocument();
+    const sofia = screen.getByLabelText('Sofía, 970 chips, Thinking…');
+    // Her clock is on her seat; mine is not, since it is not my turn.
+    expect(sofia.querySelector('.seat__note')).toHaveTextContent(/^Thinking… · 0:1\d$/);
+    expect(within(screen.getByLabelText(/^You, /)).queryByText(/·/)).toBeNull();
     for (const name of ['Fold', 'Check', 'Call', 'Raise', 'All-in']) {
       expect(button(name)).toBeDisabled();
     }

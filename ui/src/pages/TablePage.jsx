@@ -18,6 +18,7 @@ import {
   potTotal,
   seatNote,
 } from '../table/tableView.js';
+import { TurnClock } from '../table/TurnClock.jsx';
 import { useTableSocket } from '../table/useTableSocket.js';
 import { isPlayerGone, usePlayer } from '../usePlayer.js';
 import { turnFrom } from '../../gestures/detector.js';
@@ -400,6 +401,12 @@ export function TablePage() {
                           })
                         : ''
                     }
+                    // Your own clock is in the action bar; the others show theirs on their seat.
+                    timerEndsAt={
+                      seat && seat.playerId !== playerId && seat.playerId === state.currentPlayer
+                        ? state.timerEndsAt
+                        : null
+                    }
                     video={video}
                     gestures={seat?.playerId === playerId && video.local ? gestures : null}
                     holeCards={
@@ -494,6 +501,7 @@ function SeatSpot({
   won,
   hasCards,
   note,
+  timerEndsAt,
   holeCards,
   video,
   gestures,
@@ -572,7 +580,12 @@ function SeatSpot({
         {won > 0 ? (
           <span className="seat__note seat__note--winner">Wins {formatChips(won)}</span>
         ) : (
-          note && <span className="seat__note">{note}</span>
+          note && (
+            <span className="seat__note">
+              {note}
+              <TurnClock timerEndsAt={timerEndsAt} />
+            </span>
+          )
         )}
         {seat.invested > 0 && (
           <span className="seat__invested tabular" title="Chips this player has put in this hand">
