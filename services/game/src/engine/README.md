@@ -77,6 +77,9 @@ added. `minRaise` and `maxRaise` use the same meaning.
   waits for the host to resume before dealing another.
 - `seats[].status`: `active`, `folded`, `allin`, `waiting` (not in this hand), `out` (no chips).
 - `result` (only when `stage` is `complete`): winners, amounts, hand names and cards shown.
+- `seats[].bet`: chips put in during the current betting round; `seats[].invested`: everything put in during the hand.
+- `seats[].lastAction`: `{ type, amount, to }`, the player's last move in the current betting round, or `null`.
+- Private message: `showCards` is the player's own choice to show their cards if they lose at showdown (see Rules); change it with `setShowCards(table, playerId, show)`.
 - Additions to §6: `seat`, `handNumber`, `result` and `toCall`.
 ## Cards
 
@@ -85,17 +88,19 @@ Examples: `"As"` ace of spades, `"Td"` ten of diamonds.
 
 ## Actions (client → server)
 
-| Gesture             | Action                               |
-| ------------------- | ------------------------------------ |
-| Fold (thumbs down)  | `{ "type": "fold" }`                 |
-| Check (peace sign)  | `{ "type": "check" }`                |
-| Call (thumbs up)    | `{ "type": "call" }`                 |
-| Raise (palm + fist) | `{ "type": "raise", "amount": 120 }` |
-| All-in (both hands) | `{ "type": "allIn" }`                |
+Clients send the plan's format to `POST /tables/:id/actions`; `toEngineAction` turns it into the
+engine's own action.
+
+| Gesture                  | Client sends (plan §6)                 | Engine action                        |
+| ------------------------ | -------------------------------------- | ------------------------------------ |
+| Fold (thumbs down)       | `{ "action": "fold" }`                 | `{ "type": "fold" }`                 |
+| Check (✌️ peace sign)    | `{ "action": "check" }`                | `{ "type": "check" }`                |
+| Call (thumbs up)         | `{ "action": "call" }`                 | `{ "type": "call" }`                 |
+| Raise (palm + fist)      | `{ "action": "raise", "amount": 120 }` | `{ "type": "raise", "amount": 120 }` |
+| All-in (🤟 thumb, index and little finger out) | `{ "action": "allin" }` | `{ "type": "allIn" }`      |
 
 `amount` is the **total** the player's bet will be on this street ("raise to"), not the
 extra chips. `raise` is also used for the first bet of a street.
-
 ## Legal actions (server → client)
 
 `viewTable(table, id).hand.legalActions` is `null` unless it is that player's turn:
@@ -159,8 +164,10 @@ back an uncalled bet does not count as a win. The `net` values always add up to 
   can only call or fold. A full raise reopens it.
 - A player cannot raise when every opponent is all-in.
 - When fewer than two players can still bet, the rest of the board is dealt without betting.
-- At showdown every remaining player's cards are shown (no mucking). Folded cards are never
-  shown, not even after the hand.
+- At showdown, the winner of a pot someone else could also win always shows their cards.
+  Every other remaining player shows only if their `showCards` setting is on (the default);
+  otherwise they muck and their cards are never sent to anyone. Getting back an uncalled bet
+  does not count as winning. Folded cards are never shown, not even after the hand.
 - Side pots: each player can win from each opponent at most what they put in themselves.
   Excess chips nobody called go back to their owner.
 - Split pots are divided equally. Odd chips go to the winner(s) closest to the left of the

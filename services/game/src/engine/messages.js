@@ -210,6 +210,7 @@ export function privateState(table, playerId) {
     toCall: legal ? legal.toCall : 0,
     minRaise: legal ? legal.minRaiseTo : null,
     maxRaise: legal ? legal.maxRaiseTo : null,
+    showCards: table.seats.find((seat) => seat?.id === playerId)?.showCards !== false,
   };
 }
 

@@ -115,6 +115,7 @@ export function startHand(params, options = {}) {
     players: players.map((p) => ({
       id: p.id,
       startStack: p.stack,
+      showCards: p.showCards !== false,
       stack: p.stack,
       holeCards: [],
       streetBet: 0,
@@ -236,11 +237,20 @@ function completeHand(state, awarded, evaluations) {
   for (const p of state.players) p.stack += payout[p.id] ?? 0;
 
   const showdownReached = evaluations !== null;
+  // At showdown, the winner of a pot someone else could also win must show their cards to claim
+  // it. Everyone else shows only if they chose to; a player who chose not to "mucks" and their
+  // cards stay hidden.
+  const mustShow = new Set();
+  for (const pot of awarded) {
+    if (pot.eligible.length > 1) for (const w of pot.winners) mustShow.add(w.id);
+  }
   const revealed = {};
   const hands = {};
   if (showdownReached) {
     for (const [id, evaluation] of Object.entries(evaluations)) {
-      revealed[id] = [...state.players.find((p) => p.id === id).holeCards];
+      const player = state.players.find((p) => p.id === id);
+      if (!mustShow.has(id) && !player.showCards) continue;
+      revealed[id] = [...player.holeCards];
       hands[id] = { name: evaluation.name, cards: evaluation.cards };
     }
   }

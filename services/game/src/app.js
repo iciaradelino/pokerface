@@ -260,6 +260,31 @@ export function createApp({
     );
   }
 
+  // POST /tables/:id/show-cards { playerId, show: boolean }. Any seated player, for themselves:
+  // whether to show their cards when they lose at showdown. A winner always shows.
+  app.post(
+    '/tables/:id/show-cards',
+    withTableId(
+      route(async (request, response) => {
+        const { value, error } = validateJoinInput(request.body);
+        if (error) return sendError(response, 400, 'INVALID_INPUT', error);
+        if (typeof request.body.show !== 'boolean') {
+          return sendError(response, 400, 'INVALID_INPUT', 'show must be true or false');
+        }
+        const { status } = await live.setShowCards(
+          request.tableId,
+          value.playerId,
+          request.body.show,
+        );
+        if (status === 'not_found') return sendError(response, 404, 'NOT_FOUND', 'Table not found');
+        if (status === 'not_seated') {
+          return sendError(response, 403, 'NOT_SEATED', 'You are not at this table');
+        }
+        response.json({ showCards: request.body.show });
+      }),
+    ),
+  );
+
   // POST /tables/:id/auto-deal { playerId, autoDeal: boolean }. Only the creator. With autoDeal
   // false, the next hand waits until a player asks for it with /next-hand.
   app.post(

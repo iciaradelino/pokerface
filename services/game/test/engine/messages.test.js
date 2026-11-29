@@ -306,6 +306,7 @@ describe('privateState', () => {
       toCall: 10,
       minRaise: 20,
       maxRaise: 1000,
+      showCards: true,
     });
   });
 
@@ -318,6 +319,7 @@ describe('privateState', () => {
       toCall: 0,
       minRaise: null,
       maxRaise: null,
+      showCards: true,
     });
   });
 

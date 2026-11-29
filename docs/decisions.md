@@ -69,7 +69,7 @@ The core of Pokerface is No-Limit Texas Hold'em for 2 to 6 players. The rules ar
 - The rules are tested without a server or database: unit tests for every rule, fixed decks that deal known cards, and random play of hundreds of hands that checks that chips are never created or lost and that no message ever contains another player's hole cards. Engine coverage is about 96%, which keeps the game service above 70%.
 - Only `messages.js` knows the §6 formats. If they change, one file changes and the engine does not.
 - The table is a plain object in memory, so a hand in progress is lost if the container scales to zero (see the architecture decision).
-- Simplifications for the MVP: the dealer button moves to the next player with chips, and all remaining hands are shown at showdown (no hiding a losing hand).
+- Simplification for the MVP: the dealer button moves to the next player with chips. At first every remaining hand was also shown at showdown; after playtesting we added the choice to hide a losing hand ("muck"), while the winner of a contested pot still always shows, as in real poker.
 
 
 ## Game service architecture: live tables, HTTP and WebSocket
