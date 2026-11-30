@@ -123,7 +123,7 @@
   background: var(--color-card-back-stripe);
 }
 
-/* ---------- Page: the table and action bar, with gestures and leaderboard beside them ---------- */
+/* ---------- Page: the table and action bar, with gestures beside them ---------- */
 
 .table-page__main {
   display: grid;
@@ -156,45 +156,6 @@
 
 .table-page__side .panel {
   padding: var(--space-5);
-}
-
-/* ---------- Leaderboard in the side column ---------- */
-
-.table-board__title {
-  margin-bottom: var(--space-2);
-  font-size: var(--text-section);
-}
-
-.table-board__list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.table-board__row {
-  display: grid;
-  grid-template-columns: 24px 1fr auto;
-  align-items: center;
-  gap: var(--space-3);
-  font-weight: 600;
-}
-
-.table-board__rank {
-  color: var(--color-muted);
-}
-
-.table-board__name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.table-board__row--me .table-board__name,
-.table-board__row--me .table-board__chips {
-  color: var(--color-lime-text);
 }
 
 /* ---------- The table area: the oval felt, with the seats around its rim ---------- */
@@ -520,36 +481,10 @@
   --card-w: clamp(44px, 6.5cqw, 64px);
 }
 
-/* The gesture being held: a small pill at the top of my tile, so my face stays visible */
-.seat__tile .gesture-hold {
-  inset: var(--space-2) auto auto var(--space-2);
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 3px var(--space-3) 3px 3px;
-  border-radius: var(--radius-pill);
-  background: rgba(8, 8, 14, 0.8);
-}
-
-.seat__tile .gesture-hold > * {
-  grid-area: auto;
-}
-
+/* The gesture being held: the ring over my tile fills up over the hold time (1 s), with the
+   action in the middle, so I can see when it is about to fire. */
 .seat__tile .gesture-hold__label {
   font-size: var(--text-caption);
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-.seat__tile .gesture-hold__label::after {
-  content: ' · Hold…';
-  color: var(--color-on-dark-muted);
-  font-weight: 600;
-}
-
-.seat__tile .gesture-ring__track,
-.seat__tile .gesture-ring__bar {
-  stroke-width: 3;
 }
 
 .seat__bet {
@@ -698,7 +633,7 @@
   }
 }
 
-/* No room for the side column: the page scrolls, with leaderboard and gestures underneath */
+/* No room for the side column: the page scrolls, with gestures and hand rankings underneath */
 @media (max-width: 960px) {
   .table-page {
     height: auto;

@@ -141,21 +141,12 @@
 }
 
 .gesture-ring__bar {
+  /* Green for every gesture: the label next to it says which one */
   stroke: var(--color-lime);
   stroke-linecap: round;
-  transition: stroke-dashoffset 0.08s linear;
-}
-
-.gesture-ring__bar--fold {
-  stroke: var(--color-negative);
-}
-
-.gesture-ring__bar--call {
-  stroke: var(--color-call);
-}
-
-.gesture-ring__bar--allin {
-  stroke: var(--color-chip);
+  /* No transition: the ring is redrawn on every camera frame. A transition restarted on every frame
+     while MediaPipe keeps the page busy never got going, so the ring sat empty until the action
+     had fired and only then caught up. */
 }
 
 @media (max-width: 640px) {

@@ -10,7 +10,12 @@ import {
 } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { GESTURE_CAMERA, useGestures } from '../gestures/useGestures.js';
-import { GesturePanel, GestureRing, gestureMessage } from '../gestures/GesturePanel.jsx';
+import {
+  GestureHold,
+  GesturePanel,
+  GestureRing,
+  gestureMessage,
+} from '../gestures/GesturePanel.jsx';
 import { TablePage } from '../src/pages/TablePage.jsx';
 import { clearPlayerId, savePlayerId } from '../src/player.js';
 import { FakeSocket } from './fakeSocket.js';
@@ -104,7 +109,7 @@ describe('useGestures', () => {
     fake.hands = [hand('Thumb_Up')];
     runFrames(550); // the hold starts on the first frame, 50 ms in
     expect(result.current).toMatchObject({ action: 'call' });
-    expect(result.current.progress).toBeGreaterThan(0.3);
+    expect(result.current.readHold().progress).toBeGreaterThan(0.3);
     expect(onProgress).toHaveBeenCalledWith('call', 0.5);
     expect(onFire).not.toHaveBeenCalled();
 
@@ -272,6 +277,31 @@ describe('GesturePanel', () => {
       'Raise to 1,500. Close your fist to confirm.',
     );
     expect(say({})).toBe('Show a gesture.');
+  });
+
+  it('fills the ring on every camera frame without re-rendering the page', async () => {
+    stubCamera();
+    let renders = 0;
+    function Page() {
+      renders += 1;
+      const gestures = useGestures({ enabled: true, turn: MY_TURN });
+      return gestures.status === 'on' ? <GestureHold gestures={gestures} /> : null;
+    }
+    render(<Page />);
+    await waitFor(() => expect(renders).toBeGreaterThan(1));
+    fake.hands = [hand('Thumb_Up')];
+    runFrames(100);
+    const ring = screen.getByRole('progressbar', { name: 'Holding Call' });
+    const before = renders;
+    const seen = [];
+    for (let i = 0; i < 8; i += 1) {
+      runFrames(100);
+      seen.push(Number(ring.getAttribute('aria-valuenow')));
+    }
+    expect(seen).toEqual([...seen].sort((a, b) => a - b)); // only goes up
+    expect(seen[0]).toBeGreaterThan(0);
+    expect(seen.at(-1)).toBeGreaterThan(seen[0] + 50); // and fills most of the way
+    expect(renders - before).toBeLessThanOrEqual(1); // the page is left alone meanwhile
   });
 
   it('draws the hold progress as a ring', () => {
@@ -466,7 +496,12 @@ describe('gestures at the table', () => {
 
     fake.hands = [hand('Thumb_Up')];
     runFrames(550);
-    expect(within(mySeat).getByRole('progressbar', { name: 'Holding Call' })).toBeInTheDocument();
+    // A ring big enough to see fill up over the 1 s hold, about half full by now
+    const ring = within(mySeat).getByRole('progressbar', { name: 'Holding Call' });
+    expect(ring).toHaveAttribute('width', '72');
+    const held = Number(ring.getAttribute('aria-valuenow'));
+    expect(held).toBeGreaterThan(0);
+    expect(held).toBeLessThan(100);
     runFrames(600);
     await waitFor(() => expect(actionBodies(fetch)).toEqual([{ playerId: ME, action: 'call' }]));
 
