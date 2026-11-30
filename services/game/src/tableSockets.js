@@ -14,6 +14,9 @@ export const HEARTBEAT_MS = 30_000;
 // How long a seated player may be without an open connection before they are stood up. A page
 // reload reconnects in a few seconds, so it never costs a player their seat.
 export const DISCONNECT_GRACE_MS = 60_000;
+// The same, for a player whose page said "bye" as it closed (tab or window closed, or a reload).
+// Short, so closing the tab is like pressing Leave, but long enough for a reload to reconnect.
+export const CLOSED_TAB_GRACE_MS = 10_000;
 const MAX_MESSAGE_BYTES = 64 * 1024; // An SDP offer is a few KB.
 
 /**
@@ -23,8 +26,8 @@ const MAX_MESSAGE_BYTES = 64 * 1024; // An SDP offer is a few KB.
  * Only the UI's origin may connect (CORS does not cover WebSockets). Only players seated at the
  * table get its updates: on connect they receive the "state" message and their own "private"
  * one, and again after every change. Several connections of the same player (two tabs) all get
- * them. The only message a client may send is a video "signal", which is relayed to the player
- * `to` at the same table with `from` set by the server.
+ * them. A client may send a video "signal", which is relayed to the player `to` at the same table
+ * with `from` set by the server, and "bye" as its page closes (see below).
  *
  * A connection is only "admitted" once the database confirms the player is seated. Until then it
  * neither sends nor receives anything: no signals, no state.
@@ -32,7 +35,9 @@ const MAX_MESSAGE_BYTES = 64 * 1024; // An SDP offer is a few KB.
  * A seated player whose last connection closes (tab closed, connection lost) and who does not
  * reconnect within `disconnectGraceMs` leaves the table, as if they had pressed Leave: folded if a
  * hand is being played, with the seat freed when it ends. Otherwise their seat would stay taken,
- * with the turn timer folding for them every hand.
+ * with the turn timer folding for them every hand. A page that is closing sends { type: "bye" }
+ * first, and then `closedTabGraceMs` is used instead: closing the tab is like pressing Leave,
+ * while a reload still reconnects in time to keep the seat.
  */
 export function attachTableSockets({
   server,
@@ -40,6 +45,7 @@ export function attachTableSockets({
   uiOrigin,
   heartbeatMs = HEARTBEAT_MS,
   disconnectGraceMs = DISCONNECT_GRACE_MS,
+  closedTabGraceMs = CLOSED_TAB_GRACE_MS,
   logger = console.log,
 }) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES });
@@ -100,16 +106,26 @@ export function attachTableSockets({
     room?.delete(connection);
     if (room?.size === 0) rooms.delete(tableId);
     else if (connection.admitted) broadcastVideoPeers(tableId);
-    if (connection.admitted && !connection.removed) standUpIfGone(tableId, connection.playerId);
+    if (connection.admitted && !connection.removed) {
+      standUpIfGone(
+        tableId,
+        connection.playerId,
+        connection.saidBye ? closedTabGraceMs : disconnectGraceMs,
+      );
+    }
   }
 
   const hasConnection = (tableId, playerId) =>
     [...(rooms.get(tableId) ?? [])].some((c) => c.admitted && c.playerId === playerId);
 
-  // Starts the grace period when the player's last connection to this table has closed.
-  function standUpIfGone(tableId, playerId) {
+  // Starts the grace period when the player's last connection to this table has closed. A
+  // shorter one (the page said bye) replaces a longer one already running.
+  function standUpIfGone(tableId, playerId, graceMs) {
     const key = `${tableId}:${playerId}`;
-    if (goneTimers.has(key) || hasConnection(tableId, playerId)) return;
+    if (hasConnection(tableId, playerId)) return;
+    const running = goneTimers.get(key);
+    if (running && running.graceMs <= graceMs) return;
+    clearTimeout(running);
     const timer = setTimeout(() => {
       goneTimers.delete(key);
       if (hasConnection(tableId, playerId)) return;
@@ -121,8 +137,9 @@ export function attachTableSockets({
           }
         })
         .catch(() => logEvent('player_disconnect_failed', { tableId }));
-    }, disconnectGraceMs);
+    }, graceMs);
     timer.unref();
+    timer.graceMs = graceMs;
     goneTimers.set(key, timer);
   }
 
@@ -132,12 +149,17 @@ export function attachTableSockets({
     goneTimers.delete(key);
   }
 
-  function relay(tableId, sender, raw) {
+  // A client sends video "signal"s to relay, and "bye" when its page is closing.
+  function onMessage(tableId, sender, raw) {
     if (!sender.admitted) return;
     let message;
     try {
       message = JSON.parse(raw);
     } catch {
+      return;
+    }
+    if (message?.type === 'bye') {
+      sender.saidBye = true;
       return;
     }
     if (message?.type !== 'signal' || !isUuid(message.to) || message.data === undefined) return;
@@ -177,7 +199,7 @@ export function attachTableSockets({
     socket.on('pong', () => {
       connection.alive = true;
     });
-    socket.on('message', (data) => relay(tableId, connection, data.toString()));
+    socket.on('message', (data) => onMessage(tableId, connection, data.toString()));
 
     let game;
     try {
