@@ -73,6 +73,12 @@ function renderRoom(path = '/tables/K7QX2M', pollMs = 60_000) {
 }
 
 const seatList = () => screen.findByRole('list', { name: 'Seats' });
+// The room opens its socket in an effect, which can run just after the seats show up.
+const liveSocket = () =>
+  waitFor(() => {
+    expect(FakeSocket.latest).toBeTruthy();
+    return FakeSocket.latest;
+  });
 const startButton = () => screen.getByRole('button', { name: 'Start game' });
 
 beforeEach(() => {
@@ -118,7 +124,7 @@ describe('WaitingRoomPage', () => {
     mockServices({ 'POST /tables/K7QX2M/join': () => json(200, { table }) });
     renderRoom();
     await seatList();
-    const socket = FakeSocket.latest;
+    const socket = await liveSocket();
     socket.open();
     vi.useFakeTimers();
     const rebuyAt = new Date(Date.now() + 30_000).toISOString();
@@ -325,8 +331,9 @@ describe('WaitingRoomPage', () => {
     expect(screen.queryByRole('button', { name: 'Start game' })).toBeNull();
 
     // Sofía left: the server passes the host to me and says so in the live state.
-    FakeSocket.latest.open();
-    FakeSocket.latest.push({
+    const socket = await liveSocket();
+    socket.open();
+    socket.push({
       type: 'state',
       paused: true,
       host: ME,
@@ -466,7 +473,7 @@ describe('WaitingRoomPage video', () => {
     withCamera();
     renderRoom();
     await seatList();
-    const socket = FakeSocket.latest;
+    const socket = await liveSocket();
     expect(socket.url).toContain(`/tables/K7QX2M/ws?playerId=${ME}`);
     socket.open();
     expect(signals(socket)).toEqual([]);
@@ -481,7 +488,7 @@ describe('WaitingRoomPage video', () => {
     withCamera();
     renderRoom();
     await seatList();
-    const socket = FakeSocket.latest;
+    const socket = await liveSocket();
     socket.open();
     expect(signals(socket)).toEqual([]);
     socket.push({ type: 'video-peers', peers: { [ME]: 1, [SOFIA]: 2 } });
@@ -501,7 +508,7 @@ describe('WaitingRoomPage video', () => {
     withCamera();
     renderRoom();
     await seatList();
-    const socket = FakeSocket.latest;
+    const socket = await liveSocket();
     socket.open();
     socket.push({ type: 'video-peers', peers: { [ME]: 1, [SOFIA]: 2 } });
     await waitFor(() => expect(mediaUpdates(socket)).not.toHaveLength(0));
