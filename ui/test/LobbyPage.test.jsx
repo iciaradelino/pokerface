@@ -98,13 +98,19 @@ describe('LobbyPage', () => {
     expect(rows[1]).toHaveAttribute('aria-current', 'true');
   });
 
-  it('creates a table with the chosen blinds and opens it', async () => {
+  it('creates and opens a table with the chosen blinds, turn time and starting stack', async () => {
     const fetch = mockServices({
       'POST /tables': () => json(201, { id: 'K7QX2M', seats: [] }),
     });
     renderLobby();
 
+    const time = screen.getByRole('spinbutton', { name: 'Turn time (seconds)' });
+    const stack = screen.getByRole('spinbutton', { name: 'Starting stack' });
+    expect(time).toHaveValue(120);
+    expect(stack).toHaveValue(1000);
     fireEvent.click(screen.getByLabelText('10 / 20'));
+    fireEvent.change(time, { target: { value: '45' } });
+    fireEvent.change(stack, { target: { value: '750' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create private table' }));
 
     expect(await screen.findByRole('heading', { name: 'Table K7QX2M' })).toBeInTheDocument();
@@ -112,7 +118,38 @@ describe('LobbyPage', () => {
       playerId: ME,
       smallBlind: 10,
       bigBlind: 20,
+      turnSeconds: 45,
+      startingStack: 750,
     });
+  });
+
+  it('prevents creating a table with a turn time or stack outside the allowed range', () => {
+    const fetch = mockServices();
+    renderLobby();
+    const time = screen.getByRole('spinbutton', { name: 'Turn time (seconds)' });
+    const stack = screen.getByRole('spinbutton', { name: 'Starting stack' });
+    const submit = screen.getByRole('button', { name: 'Create private table' });
+
+    fireEvent.change(time, { target: { value: '14' } });
+    expect(time).toBeInvalid();
+    fireEvent.change(time, { target: { value: '301' } });
+    expect(time).toBeInvalid();
+    fireEvent.click(submit);
+    fireEvent.change(time, { target: { value: '300' } });
+    expect(time).toBeValid();
+
+    fireEvent.change(stack, { target: { value: '20' } });
+    expect(stack).toBeValid();
+    fireEvent.click(screen.getByLabelText('25 / 50'));
+    expect(stack).toBeInvalid();
+    fireEvent.click(submit);
+    fireEvent.change(stack, { target: { value: '166666667' } });
+    expect(stack).toBeInvalid();
+    fireEvent.click(submit);
+
+    expect(
+      fetch.mock.calls.some(([url, init]) => init?.method === 'POST' && url.endsWith('/tables')),
+    ).toBe(false);
   });
 
   it('shows why a table could not be created', async () => {

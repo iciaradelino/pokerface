@@ -24,6 +24,7 @@ function makeTable({ createdBy = ME, seats, paused = true } = {}) {
     smallBlind: 10,
     bigBlind: 20,
     startingStack: 1000,
+    turnSeconds: 45,
     maxSeats: 6,
     createdBy,
     createdAt: '2026-11-12T10:00:00.000Z',
@@ -101,6 +102,8 @@ describe('WaitingRoomPage', () => {
     expect(screen.getByText('1 of 6 seats taken')).toBeInTheDocument();
     expect(screen.getByText('K7QX2M')).toBeInTheDocument();
     expect(screen.getByText('10 / 20')).toBeInTheDocument();
+    expect(screen.getByText('1,000', { selector: 'dd' })).toBeInTheDocument();
+    expect(screen.getByText('0:45', { selector: 'dd' })).toBeInTheDocument();
     expect(screen.getByText('Alex (you)', { selector: 'dd' })).toBeInTheDocument();
 
     const join = fetch.mock.calls.find(([url]) => url.endsWith('/tables/K7QX2M/join'));
