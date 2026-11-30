@@ -135,19 +135,11 @@
   outline-offset: 3px;
 }
 
-.lobby__facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-  margin: 0;
-}
-
-.lobby__facts dd {
-  margin: var(--space-1) 0 0;
-  font-family: var(--font-display);
-  font-size: var(--text-section);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
+.lobby__settings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  align-items: end;
+  gap: var(--space-3);
 }
 
 .lobby__error--on-teal {

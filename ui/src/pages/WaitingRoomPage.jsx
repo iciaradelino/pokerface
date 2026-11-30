@@ -9,6 +9,7 @@ import { Icon } from '../components/Icon.jsx';
 import { TopBar } from '../components/TopBar.jsx';
 import { isCompleteCode, normalizeCode } from '../tableCode.js';
 import { isPlayerGone, usePlayer } from '../usePlayer.js';
+import { formatClock } from '../table/tableView.js';
 import { useTableSocket } from '../table/useTableSocket.js';
 import { GesturePractice, tutorialDone } from '../../gestures/GestureTutorial.jsx';
 import { VideoTile } from '../../video/VideoTile.jsx';
@@ -308,6 +309,12 @@ function Room({ code, table, playerId, player, stale, onStart, onTable }) {
                   <dt className="muted">Starting stack</dt>
                   <dd>{formatChips(table.startingStack)}</dd>
                 </div>
+                {table.turnSeconds != null && (
+                  <div>
+                    <dt className="muted">Turn time</dt>
+                    <dd>{formatClock(table.turnSeconds)}</dd>
+                  </div>
+                )}
                 <div>
                   <dt className="muted">Seats</dt>
                   <dd>{table.maxSeats}</dd>

@@ -16,8 +16,9 @@ async function enterTable(path, body) {
 
 export const gameApi = {
   /**
-   * settings (all optional): { smallBlind, bigBlind, startingStack, maxSeats }. Defaults are
-   * 5/10 blinds, 1000 chips, 6 seats. Returns the table; its `id` is the 6-character join code.
+   * settings (all optional): { smallBlind, bigBlind, startingStack, maxSeats, turnSeconds }.
+   * Defaults are 5/10 blinds, 1000 chips, 6 seats and 120 seconds per turn.
+   * Returns the table; its `id` is the 6-character join code.
    */
   createTable: (playerId, settings = {}) => enterTable('/tables', { playerId, ...settings }),
   getTable: (id) => game(table(id)),

@@ -11,15 +11,18 @@ import { CODE_LENGTH, isCompleteCode, normalizeCode } from '../tableCode.js';
 import { isPlayerGone, usePlayer } from '../usePlayer.js';
 import './LobbyPage.css';
 
-// Blind levels offered when starting a table. Every table starts with the service defaults:
-// 1,000 chips each and up to 6 seats.
+// Blind levels offered when starting a table.
 export const BLINDS = [
   { small: 5, big: 10 },
   { small: 10, big: 20 },
   { small: 25, big: 50 },
 ];
 const STARTING_STACK = 1000;
+const DEFAULT_TURN_SECONDS = 120;
+const MIN_TURN_SECONDS = 15;
+const MAX_TURN_SECONDS = 300;
 const MAX_SEATS = 6;
+const MAX_STARTING_STACK = Math.floor(1_000_000_000 / MAX_SEATS);
 
 export function LobbyPage() {
   const navigate = useNavigate();
@@ -84,14 +87,20 @@ function StartTable({ playerId, onOpen, onPlayerGone }) {
   const [blinds, setBlinds] = useState(0);
   const [error, setError] = useState(null);
   const [creating, setCreating] = useState(false);
+  const { small, big } = BLINDS[blinds];
 
   async function handleSubmit(event) {
     event.preventDefault();
+    const { turnSeconds, startingStack } = event.currentTarget.elements;
     setCreating(true);
     setError(null);
     try {
-      const { small, big } = BLINDS[blinds];
-      const table = await gameApi.createTable(playerId, { smallBlind: small, bigBlind: big });
+      const table = await gameApi.createTable(playerId, {
+        smallBlind: small,
+        bigBlind: big,
+        turnSeconds: turnSeconds.valueAsNumber,
+        startingStack: startingStack.valueAsNumber,
+      });
       onOpen(table.id);
     } catch (err) {
       if (isPlayerGone(err)) return onPlayerGone();
@@ -127,16 +136,32 @@ function StartTable({ playerId, onOpen, onPlayerGone }) {
         </div>
       </fieldset>
 
-      <dl className="lobby__facts">
-        <div>
-          <dt className="lobby__small-label">Starting stack</dt>
-          <dd>{formatChips(STARTING_STACK)}</dd>
-        </div>
-        <div>
-          <dt className="lobby__small-label">Seats</dt>
-          <dd>2–{MAX_SEATS}</dd>
-        </div>
-      </dl>
+      <div className="lobby__settings">
+        <label className="field">
+          <span className="field__label">Turn time (seconds)</span>
+          <input
+            className="input"
+            name="turnSeconds"
+            type="number"
+            min={MIN_TURN_SECONDS}
+            max={MAX_TURN_SECONDS}
+            defaultValue={DEFAULT_TURN_SECONDS}
+            required
+          />
+        </label>
+        <label className="field">
+          <span className="field__label">Starting stack</span>
+          <input
+            className="input"
+            name="startingStack"
+            type="number"
+            min={big}
+            max={MAX_STARTING_STACK}
+            defaultValue={STARTING_STACK}
+            required
+          />
+        </label>
+      </div>
 
       {error && (
         <p className="lobby__error lobby__error--on-teal" role="alert">
