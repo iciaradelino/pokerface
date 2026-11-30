@@ -10,6 +10,7 @@ import { TopBar } from '../components/TopBar.jsx';
 import { isCompleteCode, normalizeCode } from '../tableCode.js';
 import { isPlayerGone, usePlayer } from '../usePlayer.js';
 import { useTableSocket } from '../table/useTableSocket.js';
+import { RebuyPanel } from '../table/RebuyPanel.jsx';
 import { GesturePractice, tutorialDone } from '../../gestures/GestureTutorial.jsx';
 import { VideoTile } from '../../video/VideoTile.jsx';
 import { useVideo } from '../../video/useVideo.js';
@@ -186,6 +187,7 @@ function Room({ code, table, playerId, player, stale, onStart, onTable }) {
   const video = useVideo({ playerId, send, onVideo });
   const live = connection === 'open' ? state : null;
   const occupied = live?.seats ?? table.seats;
+  const rebuyAt = live?.seats.find((seat) => seat.playerId === playerId)?.rebuyAt;
   const seats = Array.from(
     { length: table.maxSeats },
     (_, index) => occupied.find((seat) => (seat.seat ?? seat.seatIndex) === index) ?? null,
@@ -262,6 +264,8 @@ function Room({ code, table, playerId, player, stale, onStart, onTable }) {
           Tables unavailable. Seats may be out of date; we keep trying.
         </div>
       )}
+
+      {rebuyAt && <RebuyPanel key={rebuyAt} code={code} playerId={playerId} rebuyAt={rebuyAt} />}
 
       <div className={practising ? 'waiting__grid waiting__grid--practice' : 'waiting__grid'}>
         <ol className="waiting__seats" aria-label={practising ? 'Other players' : 'Seats'}>
