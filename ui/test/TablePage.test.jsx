@@ -299,24 +299,23 @@ describe('TablePage', () => {
     expect(screen.getByRole('img', { name: '9 of clubs' })).toBeInTheDocument();
   });
 
-  it('reloads my play chips and the leaderboard after a hand ends', async () => {
+  it('reloads my play chips after a hand ends without requesting the leaderboard', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     let chips = 1000;
     const fetch = mockServices({
       [`GET /players/${ME}`]: () => json(200, { id: ME, name: 'Alex', avatar: '#B8F23A', chips }),
-      'GET /leaderboard': () => json(200, [{ id: ME, name: 'Alex', chips }]),
     });
     const socket = await renderLive();
     const bar = () => document.querySelector('.table-bar__chips');
-    const leaderboardCalls = () =>
-      fetch.mock.calls.filter(([url]) => url.endsWith('/leaderboard')).length;
+    const balanceCalls = () =>
+      fetch.mock.calls.filter(([url]) => url.endsWith(`/players/${ME}`)).length;
     await waitFor(() => expect(bar()).toHaveTextContent('1,000'));
-    expect(leaderboardCalls()).toBe(1);
+    expect(balanceCalls()).toBe(1);
 
     // The players service is slow: the result is not saved by the first reload.
     act(() => socket.push(stateMessage({ stage: 'complete', currentPlayer: null })));
     await act(() => vi.advanceTimersByTimeAsync(RESULTS_SYNC_MS[0]));
-    await waitFor(() => expect(leaderboardCalls()).toBe(2));
+    await waitFor(() => expect(balanceCalls()).toBe(2));
     expect(bar()).toHaveTextContent('1,000');
 
     // The next hand starts before the second reload, which still happens.
@@ -324,13 +323,14 @@ describe('TablePage', () => {
     act(() => socket.push(stateMessage({ handNumber: 4 })));
     await act(() => vi.advanceTimersByTimeAsync(RESULTS_SYNC_MS[1] - RESULTS_SYNC_MS[0]));
     await waitFor(() => expect(bar()).toHaveTextContent('1,300'));
-    expect(leaderboardCalls()).toBe(3);
+    expect(balanceCalls()).toBe(3);
 
     // A result that arrives even later shows when I come back to the window.
     chips = 1450;
     act(() => window.dispatchEvent(new Event('focus')));
     await waitFor(() => expect(bar()).toHaveTextContent('1,450'));
-    expect(leaderboardCalls()).toBe(4);
+    expect(balanceCalls()).toBe(4);
+    expect(fetch.mock.calls.some(([url]) => url.endsWith('/leaderboard'))).toBe(false);
   });
 
   it.each([true, false])(
@@ -595,22 +595,11 @@ describe('TablePage', () => {
     expect(button('Call 10')).toBeInTheDocument();
   });
 
-  it('shows my chips in the top bar and the leaderboard beside the table', async () => {
-    mockServices({
-      'GET /leaderboard': () =>
-        json(200, [
-          { id: SOFIA, name: 'Sofía', chips: 1400 },
-          { id: ME, name: 'Alex', chips: 980 },
-        ]),
-    });
+  it('shows my chips in the top bar without a leaderboard panel', async () => {
+    mockServices();
     renderTable();
-
-    const board = await screen.findByRole('region', { name: 'Leaderboard' });
-    const rows = within(board).getAllByRole('listitem');
-    expect(rows[0]).toHaveTextContent('Sofía');
-    expect(rows[1]).toHaveTextContent('You');
-    expect(rows[1]).toHaveAttribute('aria-current', 'true');
     expect(await screen.findByText('play chips')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Leaderboard' })).not.toBeInTheDocument();
   });
 });
 
@@ -760,6 +749,19 @@ describe('useTableSocket signals', () => {
     socket.push({ type: 'signal', from: SOFIA, fromConnection: 2, data: {} });
     expect(listener).toHaveBeenLastCalledWith({ type: 'video-peers', peers: {} });
   });
+
+  it('says bye when the page closes, so the server frees the seat', () => {
+    const { unmount } = hook();
+    const socket = FakeSocket.latest;
+    socket.open();
+    window.dispatchEvent(new Event('pagehide'));
+    expect(socket.sent).toEqual([{ type: 'bye' }]);
+
+    // Leaving the page within the app (e.g. back to the lobby) is not closing the tab.
+    unmount();
+    window.dispatchEvent(new Event('pagehide'));
+    expect(socket.sent).toEqual([{ type: 'bye' }]);
+  });
 });
 
 describe('TablePage next hand', () => {
@@ -817,6 +819,48 @@ describe('TablePage next hand', () => {
     await renderLive(over({ autoNext: false }), quiet());
     fireEvent.click(screen.getByRole('button', { name: 'Auto deal', pressed: false }));
     await waitFor(() => expect(bodyOf(fetch, '/tables/K7QX2M/auto-deal').autoDeal).toBe(true));
+  });
+
+  it('lets me hide my cards if I lose, and show them again', async () => {
+    const fetch = mockServices({ 'POST /tables/K7QX2M/show-cards': () => json(200, {}) });
+    const socket = await renderLive(over(), { ...quiet(), showCards: true });
+    const toggle = screen.getByRole('button', { name: 'Show cards' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(toggle);
+    await waitFor(() =>
+      expect(bodyOf(fetch, '/tables/K7QX2M/show-cards')).toEqual({ playerId: ME, show: false }),
+    );
+
+    // The game service sends my new setting back in my private message.
+    act(() => socket.push({ ...quiet(), showCards: false }));
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(toggle);
+    await waitFor(() =>
+      expect(
+        fetch.mock.calls
+          .filter(([url]) => url.endsWith('/show-cards'))
+          .map(([, init]) => JSON.parse(init.body)),
+      ).toEqual([
+        { playerId: ME, show: false },
+        { playerId: ME, show: true },
+      ]),
+    );
+  });
+
+  it('shows no cards button when the game service does not send the setting', async () => {
+    mockServices();
+    await renderLive(over(), quiet());
+    expect(screen.queryByRole('button', { name: 'Show cards' })).toBeNull();
+  });
+
+  it('says why when the cards setting cannot be changed', async () => {
+    mockServices({
+      'POST /tables/K7QX2M/show-cards': () =>
+        json(403, { code: 'NOT_SEATED', message: 'You are not at this table' }),
+    });
+    await renderLive(over(), { ...quiet(), showCards: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Show cards' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('You are not at this table');
   });
 
   it('gives the toggle to the host only, but the Next hand button to everyone', async () => {
