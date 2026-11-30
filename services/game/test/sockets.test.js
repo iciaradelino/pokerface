@@ -420,6 +420,7 @@ describe('players who disconnect', () => {
       live,
       uiOrigin: UI,
       disconnectGraceMs: GRACE,
+      closedTabGraceMs: GRACE,
       logger: (l) => logs.push(JSON.parse(l)),
     });
   });
@@ -466,6 +467,37 @@ describe('players who disconnect', () => {
     const tab2 = connect(ben);
     await until(() => last(tab1, 'private') && last(tab2, 'private'), 'both tabs connected');
     tab1.close();
+    await wait(GRACE * 2);
+    expect(seatedIds()).toContain(ben);
+  });
+
+  it('frees the seat soon after a page that said bye closes', async () => {
+    sockets.close();
+    sockets = attachTableSockets({
+      server,
+      live,
+      uiOrigin: UI,
+      disconnectGraceMs: 60_000, // A plain disconnect would keep the seat for the whole test.
+      closedTabGraceMs: GRACE,
+      logger: (l) => logs.push(JSON.parse(l)),
+    });
+    await join(ben);
+    const benWs = connect(ben);
+    await until(() => last(benWs, 'private'), 'Ben connected');
+    benWs.send(JSON.stringify({ type: 'bye' }));
+    benWs.close();
+    await until(() => !seatedIds().includes(ben), "Ben's seat to be freed");
+  });
+
+  it('keeps the seat of a player whose page said bye and reloaded', async () => {
+    await join(ben);
+    const first = connect(ben);
+    await until(() => last(first, 'private'), 'Ben connected');
+    first.send(JSON.stringify({ type: 'bye' }));
+    first.close();
+    await first.closed;
+    const second = connect(ben);
+    await until(() => last(second, 'private'), 'Ben reconnected');
     await wait(GRACE * 2);
     expect(seatedIds()).toContain(ben);
   });

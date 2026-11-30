@@ -741,6 +741,19 @@ describe('useTableSocket signals', () => {
     socket.push({ type: 'signal', from: SOFIA, fromConnection: 2, data: {} });
     expect(listener).toHaveBeenLastCalledWith({ type: 'video-peers', peers: {} });
   });
+
+  it('says bye when the page closes, so the server frees the seat', () => {
+    const { unmount } = hook();
+    const socket = FakeSocket.latest;
+    socket.open();
+    window.dispatchEvent(new Event('pagehide'));
+    expect(socket.sent).toEqual([{ type: 'bye' }]);
+
+    // Leaving the page within the app (e.g. back to the lobby) is not closing the tab.
+    unmount();
+    window.dispatchEvent(new Event('pagehide'));
+    expect(socket.sent).toEqual([{ type: 'bye' }]);
+  });
 });
 
 describe('TablePage next hand', () => {
