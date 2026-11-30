@@ -365,6 +365,20 @@ describe('WaitingRoomPage video', () => {
     expect(stream.getAudioTracks()[0].enabled).toBe(true);
   });
 
+  it('can pause the camera while practising without muting the microphone', async () => {
+    bothSeated();
+    const stream = withCamera();
+    renderRoom();
+    const toggle = await screen.findByRole('button', { name: 'Turn off camera' });
+    fireEvent.click(screen.getByRole('button', { name: 'Practise gestures' }));
+    fireEvent.click(toggle);
+    expect(screen.getByText('Turn on your camera to practise.')).toBeInTheDocument();
+    expect(stream.getVideoTracks()[0].enabled).toBe(false);
+    expect(stream.getAudioTracks()[0].enabled).toBe(true);
+    fireEvent.click(toggle);
+    expect(stream.getVideoTracks()[0].enabled).toBe(true);
+  });
+
   it('turns the camera off when moving on to the table', async () => {
     const stream = withCamera();
     mockServices({

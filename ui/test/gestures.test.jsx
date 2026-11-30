@@ -346,8 +346,10 @@ describe('GesturePanel', () => {
     expect(retry).toHaveBeenCalled();
     expect(screen.queryByLabelText('Your camera')).toBeNull();
 
-    rerender(<GesturePanel gestures={{ ...base, status: 'off' }} />);
-    expect(screen.getByRole('button', { name: 'Turn on gestures' })).toBeInTheDocument();
+    const onToggle = vi.fn();
+    rerender(<GesturePanel gestures={{ ...base, status: 'off' }} onToggle={onToggle} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Turn on gestures' }));
+    expect(onToggle).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(/Thumbs up/)).toBeNull();
   });
 });

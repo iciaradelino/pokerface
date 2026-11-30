@@ -9,6 +9,7 @@ export const CAMERA_CONSTRAINTS = {
   audio: { echoCancellation: true, noiseSuppression: true },
 };
 const VIDEO_ONLY = { video: VIDEO, audio: false };
+const CAMERA_OFF_KEY = 'pokerface.cameraOff';
 
 /** Camera and microphone; if that fails, the camera alone (the mic may be missing or blocked). */
 async function openMedia(devices) {
@@ -32,12 +33,13 @@ export function cameraProblem(error) {
  *   send       (toPlayerId, data, toConnection) => void, relays a signal
  *   onVideo    (listener) => unsubscribe; calls listener(message) with the roster and signals
  *
- * Returns { camera, local, remotes, retry, hasMic, micOn, toggleMic }:
- *   camera   "asking" | "on" | "denied" | "unavailable"
+ * Returns { camera, local, remotes, retry, hasMic, micOn, toggleMic, cameraOff, toggleCamera }:
+ *   camera   "asking" | "on" | "off" | "denied" | "unavailable"
  *   local    my MediaStream (or null)
  *   remotes  { [playerId]: { stream, state } }
  *   hasMic   false when only the camera could be opened
  *   micOn    whether others can hear me; toggleMic() mutes and unmutes
+ *   cameraOff whether video sharing is paused in this tab
  * Only the people at the table receive the video and sound, and it never goes through the server.
  */
 export function useVideo({ playerId, send, onVideo }) {
@@ -46,6 +48,14 @@ export function useVideo({ playerId, send, onVideo }) {
   const [remotes, setRemotes] = useState({});
   const [attempt, setAttempt] = useState(0);
   const [micOn, setMicOn] = useState(true);
+  const [cameraOff, setCameraOff] = useState(() => {
+    try {
+      return sessionStorage.getItem(CAMERA_OFF_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const cameraOffRef = useRef(cameraOff);
   const meshRef = useRef(null);
   const sendRef = useRef(send);
 
@@ -88,6 +98,7 @@ export function useVideo({ playerId, send, onVideo }) {
           return;
         }
         stream = media;
+        media.getVideoTracks().forEach((track) => (track.enabled = !cameraOffRef.current));
         setMicOn(true);
         setLocal(media);
         setCamera('on');
@@ -108,11 +119,35 @@ export function useVideo({ playerId, send, onVideo }) {
     setMicOn(next);
   }, [local, micOn]);
 
+  const toggleCamera = useCallback(() => {
+    if (!local) return;
+    const off = !cameraOffRef.current;
+    local.getVideoTracks().forEach((track) => (track.enabled = !off));
+    cameraOffRef.current = off;
+    setCameraOff(off);
+    try {
+      // The lobby and game use separate video hooks. Remember the choice across that transition.
+      sessionStorage.setItem(CAMERA_OFF_KEY, String(off));
+    } catch {
+      // The current view still works when browser storage is unavailable.
+    }
+  }, [local]);
+
   const hasMic = (local?.getAudioTracks().length ?? 0) > 0;
 
   const retry = useCallback(() => {
     setCamera('asking');
     setAttempt((n) => n + 1);
   }, []);
-  return { camera, local, remotes, retry, hasMic, micOn, toggleMic };
+  return {
+    camera: camera === 'on' && cameraOff ? 'off' : camera,
+    local,
+    remotes,
+    retry,
+    hasMic,
+    micOn,
+    toggleMic,
+    cameraOff,
+    toggleCamera,
+  };
 }

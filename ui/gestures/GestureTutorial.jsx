@@ -144,7 +144,7 @@ export function GesturePractice({ player, next, onExit, onComplete, video }) {
 
   const cameraError = ['denied', 'unavailable'].includes(video?.camera) ? video.camera : null;
   const gestures = useGestures({
-    enabled: !finished,
+    enabled: !finished && !video?.cameraOff,
     stream: video?.local,
     cameraPending: video?.camera === 'asking',
     cameraError,
@@ -201,7 +201,8 @@ export function GesturePractice({ player, next, onExit, onComplete, video }) {
           <div className="tutorial__left">
             <CameraStage
               gestures={gestures}
-              previewStream={video?.local}
+              previewStream={video?.cameraOff ? null : video?.local}
+              cameraOff={video?.cameraOff}
               current={current}
               holdMs={holdMs}
               retry={cameraError ? video.retry : gestures.retry}
@@ -353,8 +354,10 @@ const holdingFor = (progress, total) =>
  * the gesture being held and the seconds left. Before the camera is on, or when it cannot be
  * used, the message and a way to try again take its place.
  */
-function CameraStage({ gestures, previewStream, current, holdMs, retry }) {
-  const message = gestureMessage(gestures, { myTurn: true });
+function CameraStage({ gestures, previewStream, cameraOff, current, holdMs, retry }) {
+  const message = cameraOff
+    ? 'Turn on your camera to practise.'
+    : gestureMessage(gestures, { myTurn: true });
   if (gestures.status !== 'on') {
     const notice = (
       <>
