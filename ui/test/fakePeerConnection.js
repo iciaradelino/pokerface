@@ -18,6 +18,7 @@ export function fakeStream(id, { audio = false } = {}) {
     id,
     getTracks: () => tracks,
     getAudioTracks: () => tracks.filter((track) => track.kind === 'audio'),
+    getVideoTracks: () => tracks.filter((track) => track.kind === 'video'),
   };
   streams.set(id, stream);
   return stream;

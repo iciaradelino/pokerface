@@ -5,6 +5,13 @@ const MIC = (
   </>
 );
 
+const CAMERA = (
+  <>
+    <rect x="2.5" y="6" width="13" height="12" rx="2.5" />
+    <path d="m15.5 10.5 5-3v9l-5-3" />
+  </>
+);
+
 // Line icons from docs/styling.md: 20px, 2px stroke, rounded ends. Colour follows the text.
 const PATHS = {
   mic: MIC,
@@ -14,10 +21,11 @@ const PATHS = {
       <path d="M4 4l16 16" />
     </>
   ),
-  camera: (
+  camera: CAMERA,
+  cameraOff: (
     <>
-      <rect x="2.5" y="6" width="13" height="12" rx="2.5" />
-      <path d="m15.5 10.5 5-3v9l-5-3" />
+      {CAMERA}
+      <path d="M4 4l16 16" />
     </>
   ),
   thumbsUp: (

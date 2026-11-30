@@ -209,13 +209,24 @@ function Room({ code, table, playerId, player, stale, onStart, onTable }) {
           <InviteCard code={code} />
           {video.hasMic && (
             <Button
-              className="waiting__mic"
+              className="waiting__media"
               onClick={video.toggleMic}
               aria-label="Mute microphone"
               aria-pressed={!video.micOn}
               title={video.micOn ? 'Mute microphone' : 'Unmute microphone'}
             >
               <Icon name={video.micOn ? 'mic' : 'micOff'} />
+            </Button>
+          )}
+          {video.local && (
+            <Button
+              className="waiting__media"
+              onClick={video.toggleCamera}
+              aria-label="Turn off camera"
+              aria-pressed={video.cameraOff}
+              title={video.cameraOff ? 'Turn on camera' : 'Turn off camera'}
+            >
+              <Icon name={video.cameraOff ? 'cameraOff' : 'camera'} />
             </Button>
           )}
         </div>

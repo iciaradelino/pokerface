@@ -39,12 +39,12 @@
   min-width: 0;
 }
 
-.btn.waiting__mic {
+.btn.waiting__media {
   width: 44px;
   padding-inline: 0;
 }
 
-.waiting__mic[aria-pressed='true'] {
+.waiting__media[aria-pressed='true'] {
   background: var(--color-surface-2);
 }
 

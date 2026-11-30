@@ -684,6 +684,25 @@ describe('TablePage video', () => {
     expect(stream.getAudioTracks()[0].enabled).toBe(true);
   });
 
+  it('turns off my camera, pauses gestures, and keeps poker buttons and the mic working', async () => {
+    mockServices();
+    const stream = withCamera();
+    await renderLive();
+    const toggle = await screen.findByRole('button', { name: 'Turn off camera' });
+    expect(await screen.findByLabelText('Your camera')).toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByLabelText('Your camera')).not.toBeInTheDocument();
+    expect(screen.getByText('Camera off')).toBeInTheDocument();
+    expect(screen.getByText('Gestures are off. Use the buttons.')).toBeInTheDocument();
+    expect(button('Call 10')).toBeEnabled();
+    expect(stream.getAudioTracks()[0].enabled).toBe(true);
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(await screen.findByLabelText('Your camera')).toBeInTheDocument();
+  });
+
   it('has no mute button without a microphone', async () => {
     mockServices();
     await renderLive();

@@ -181,7 +181,7 @@ export function TablePage() {
   // camera, and wait while the video is still asking for it. Only without a video camera
   // (blocked or missing) do gestures try one of their own.
   const gestures = useGestures({
-    enabled: gesturesEnabled,
+    enabled: gesturesEnabled && !video.cameraOff,
     stream: video.local,
     cameraPending: video.camera === 'asking',
     turn: gestureSend.busy ? null : turnFrom({ myTurn, mine, bigBlind: table?.bigBlind }),
@@ -314,6 +314,21 @@ export function TablePage() {
               title={video.micOn ? 'Mute' : 'Unmute'}
             >
               <Icon name={video.micOn ? 'mic' : 'micOff'} />
+            </button>
+          )}
+          {video.local && (
+            <button
+              type="button"
+              className="table-bar__btn table-bar__btn--icon table-bar__btn--mute"
+              onClick={() => {
+                if (!video.cameraOff) setButtonsChoice(null);
+                video.toggleCamera();
+              }}
+              aria-label="Turn off camera"
+              aria-pressed={video.cameraOff}
+              title={video.cameraOff ? 'Turn on camera' : 'Turn off camera'}
+            >
+              <Icon name={video.cameraOff ? 'cameraOff' : 'camera'} />
             </button>
           )}
 
@@ -535,7 +550,7 @@ export function TablePage() {
             myTurn={myTurn}
             legal={myTurn ? mine.legalActions : null}
             toCall={mine?.toCall ?? 0}
-            onToggle={() => setGesturesChoice(!gesturesEnabled)}
+            onToggle={video.cameraOff ? undefined : () => setGesturesChoice(!gesturesEnabled)}
             error={gestureSend.turnKey === turnKey ? gestureSend.error : null}
             guideOpen={guideOpen}
             onGuideToggle={() => setGuideOpen(!guideOpen)}

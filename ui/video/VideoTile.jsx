@@ -3,6 +3,7 @@ import './VideoTile.css';
 
 const MESSAGES = {
   asking: 'Allow the camera…',
+  off: 'Camera off',
   denied: 'Camera blocked',
   unavailable: 'No camera',
   connecting: 'Connecting video…',
@@ -31,17 +32,18 @@ export function VideoTile({
   children,
 }) {
   const ref = useRef(null);
+  const picture = isMe && camera === 'off' ? null : stream;
 
   useEffect(() => {
-    if (ref.current && ref.current.srcObject !== (stream ?? null)) {
-      ref.current.srcObject = stream ?? null;
+    if (ref.current && ref.current.srcObject !== (picture ?? null)) {
+      ref.current.srcObject = picture ?? null;
     }
-  }, [stream]);
+  }, [picture]);
 
-  const notice = videoNotice({ stream, camera, state, isMe });
+  const notice = videoNotice({ stream: picture, camera, state, isMe });
   return (
     <div className="video-tile">
-      {stream && (
+      {picture && (
         <video
           ref={ref}
           className={isMe ? 'video-tile__video video-tile__video--me' : 'video-tile__video'}
@@ -51,7 +53,7 @@ export function VideoTile({
           aria-label={isMe ? 'Your camera' : 'Player camera'}
         />
       )}
-      {!stream && children}
+      {!picture && children}
       {notice && (
         <span className="video-tile__notice" role="status">
           {notice}

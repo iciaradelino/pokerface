@@ -13,7 +13,10 @@ beforeEach(() => {
   vi.stubGlobal('RTCPeerConnection', FakePeerConnection);
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  sessionStorage.clear();
+});
 
 /** A signal source the test can push into, like the game service WebSocket. */
 function signalSource(peers) {
@@ -92,6 +95,48 @@ describe('useVideo camera', () => {
     expect(audio.enabled).toBe(false);
     expect(video.enabled).toBe(true);
     act(() => result.current.toggleMic());
+    expect(audio.enabled).toBe(true);
+  });
+
+  it('pauses video without muting audio or rebuilding the connection', async () => {
+    const stream = fakeStream('mine', { audio: true });
+    const getUserMedia = vi.fn().mockResolvedValue(stream);
+    const { result } = setup({ getUserMedia });
+    await waitFor(() => expect(result.current.camera).toBe('on'));
+    const [video, audio] = stream.getTracks();
+    const peer = FakePeerConnection.all[0];
+
+    act(() => result.current.toggleCamera());
+    expect(result.current.camera).toBe('off');
+    expect(video.enabled).toBe(false);
+    expect(audio.enabled).toBe(true);
+    expect(peer.senders.map((sender) => sender.track)).toEqual([video, audio]);
+
+    act(() => result.current.toggleMic());
+    act(() => result.current.toggleCamera());
+    expect(result.current.camera).toBe('on');
+    expect(video.enabled).toBe(true);
+    expect(audio.enabled).toBe(false);
+    expect(getUserMedia).toHaveBeenCalledTimes(1);
+    expect(FakePeerConnection.all).toEqual([peer]);
+  });
+
+  it('applies the saved camera choice before sharing a new stream', async () => {
+    const lobbyStream = fakeStream('lobby', { audio: true });
+    const lobby = setup({ getUserMedia: vi.fn().mockResolvedValue(lobbyStream) });
+    await waitFor(() => expect(lobby.result.current.camera).toBe('on'));
+    act(() => lobby.result.current.toggleCamera());
+    lobby.unmount();
+
+    const tableStream = fakeStream('table', { audio: true });
+    const table = setup({ getUserMedia: vi.fn().mockResolvedValue(tableStream) });
+    await waitFor(() => expect(table.result.current.camera).toBe('off'));
+    const [video, audio] = tableStream.getTracks();
+    expect(FakePeerConnection.all[1].senders.map((sender) => sender.track.enabled)).toEqual([
+      false,
+      true,
+    ]);
+    expect(video.enabled).toBe(false);
     expect(audio.enabled).toBe(true);
   });
 

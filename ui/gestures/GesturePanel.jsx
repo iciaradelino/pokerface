@@ -242,9 +242,11 @@ export function GesturePanel({
             Try again
           </button>
         )}
-        <button type="button" className="pill pill--sm" onClick={onToggle}>
-          {on ? 'Turn off gestures' : 'Turn on gestures'}
-        </button>
+        {onToggle && (
+          <button type="button" className="pill pill--sm" onClick={onToggle}>
+            {on ? 'Turn off gestures' : 'Turn on gestures'}
+          </button>
+        )}
         {on && onGuideToggle && (
           <button
             type="button"
