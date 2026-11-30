@@ -36,7 +36,7 @@ export function cameraProblem(error) {
  * Returns { camera, local, remotes, retry, hasMic, micOn, toggleMic, cameraOff, toggleCamera }:
  *   camera   "asking" | "on" | "off" | "denied" | "unavailable"
  *   local    my MediaStream (or null)
- *   remotes  { [playerId]: { stream, state } }
+ *   remotes  { [playerId]: { stream, state, media } }; media is { camera, mic } or null
  *   hasMic   false when only the camera could be opened
  *   micOn    whether others can hear me; toggleMic() mutes and unmutes
  *   cameraOff whether video sharing is paused in this tab
@@ -134,6 +134,14 @@ export function useVideo({ playerId, send, onVideo }) {
   }, [local]);
 
   const hasMic = (local?.getAudioTracks().length ?? 0) > 0;
+
+  // Tell the others whether my camera and mic are on, once the camera has been asked for.
+  const sharingCamera = camera === 'on' && !cameraOff;
+  const sharingMic = Boolean(local) && hasMic && micOn;
+  useEffect(() => {
+    if (camera === 'asking') return;
+    meshRef.current?.setLocalMedia({ camera: sharingCamera, mic: sharingMic });
+  }, [camera, sharingCamera, sharingMic, playerId, onVideo]);
 
   const retry = useCallback(() => {
     setCamera('asking');

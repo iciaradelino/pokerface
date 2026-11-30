@@ -82,6 +82,19 @@ export function WaitingRoomPage({ pollMs = POLL_MS }) {
     return () => clearInterval(timer);
   }, [status, code, pollMs, playerId]);
 
+  // Main menu gives up your seat (and the host role) first, like Leave table at the table. If
+  // that fails, the disconnect timeout frees the seat anyway.
+  async function leaveRoom() {
+    if (status === 'seated') {
+      try {
+        await gameApi.leave(code, playerId);
+      } catch {
+        /* the disconnect timeout frees the seat */
+      }
+    }
+    navigate('/menu');
+  }
+
   async function startGame() {
     await gameApi.startTable(code, playerId);
     navigate(`/tables/${code}/play`, { replace: true });
@@ -89,7 +102,7 @@ export function WaitingRoomPage({ pollMs = POLL_MS }) {
 
   return (
     <div className="waiting">
-      <TopBar player={player} showMainMenu />
+      <TopBar player={player} showMainMenu onMainMenu={leaveRoom} />
       <main className="waiting__main">
         {status === 'seated' ? (
           <Room
@@ -175,8 +188,10 @@ function Room({ code, table, playerId, player, stale, onStart, onTable }) {
   );
   const taken = occupied.length;
   const ready = occupied.filter((seat) => seat.stack > 0).length >= MIN_PLAYERS;
-  const host = occupied.find((seat) => seat.playerId === table.createdBy);
-  const isHost = table.createdBy === playerId;
+  // The live state says who hosts now (it changes when the host leaves); the table is the fallback.
+  const hostId = live?.host ?? table.createdBy;
+  const host = occupied.find((seat) => seat.playerId === hostId);
+  const isHost = hostId === playerId;
   const hostName = isHost ? 'You' : (host?.name ?? 'The host');
 
   const removed = table.kicked ?? [];
@@ -252,7 +267,7 @@ function Room({ code, table, playerId, player, stale, onStart, onTable }) {
                 key={index}
                 seat={seat}
                 isYou={seat?.playerId === playerId}
-                isHost={seat?.playerId === table.createdBy}
+                isHost={seat?.playerId === hostId}
                 onRemove={
                   isHost && seat && seat.playerId !== playerId
                     ? () => changeSeat(() => gameApi.kick(code, playerId, seat.playerId))
@@ -435,6 +450,8 @@ function SeatTile({ seat, isYou, isHost, colour, video, onRemove }) {
         isMe={isYou}
         camera={video.camera}
         state={video.remotes[seat.playerId]?.state}
+        media={video.remotes[seat.playerId]?.media}
+        micOff={isYou && video.hasMic && !video.micOn}
         onRetry={video.retry}
       >
         <svg className="waiting__silhouette" viewBox="0 0 120 90" aria-hidden="true">

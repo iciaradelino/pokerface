@@ -78,6 +78,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   clearPlayerId();
+  sessionStorage.clear(); // a camera turned off in one test must not stay off in the next
 });
 
 describe('WaitingRoomPage', () => {
@@ -197,6 +198,50 @@ describe('WaitingRoomPage', () => {
     expect(screen.queryByRole('button', { name: 'Start game' })).toBeNull();
   });
 
+  it('gives up my seat when I go back to the main menu', async () => {
+    const fetch = mockServices({
+      'POST /tables/K7QX2M/leave': () => json(200, { leftNow: true }),
+    });
+    renderRoom();
+    await seatList();
+
+    fireEvent.click(screen.getByRole('link', { name: 'Main menu' }));
+    expect(await screen.findByRole('heading', { name: 'Main menu' })).toBeInTheDocument();
+    const call = fetch.mock.calls.find(([url]) => url.endsWith('/tables/K7QX2M/leave'));
+    expect(JSON.parse(call[1].body)).toEqual({ playerId: ME });
+  });
+
+  it('still goes to the main menu when the seat cannot be given up', async () => {
+    mockServices(); // no leave route: the request fails
+    renderRoom();
+    await seatList();
+
+    fireEvent.click(screen.getByRole('link', { name: 'Main menu' }));
+    expect(await screen.findByRole('heading', { name: 'Main menu' })).toBeInTheDocument();
+  });
+
+  it('gives me the Start game button when the host leaves and I become the host', async () => {
+    const table = makeTable({
+      createdBy: SOFIA,
+      seats: [sofiaSeat(0), { seatIndex: 1, playerId: ME, name: 'Alex', stack: 1000 }],
+    });
+    mockServices({ 'POST /tables/K7QX2M/join': () => json(200, { table }) });
+    renderRoom();
+    await seatList();
+    expect(screen.queryByRole('button', { name: 'Start game' })).toBeNull();
+
+    // Sofía left: the server passes the host to me and says so in the live state.
+    FakeSocket.latest.open();
+    FakeSocket.latest.push({
+      type: 'state',
+      paused: true,
+      host: ME,
+      stage: 'waiting',
+      seats: [{ seat: 1, playerId: ME, name: 'Alex', stack: 1000, status: 'waiting' }],
+    });
+    expect(await screen.findByRole('button', { name: 'Start game' })).toBeInTheDocument();
+  });
+
   it('refreshes the seats while waiting', async () => {
     mockServices({
       'GET /tables/K7QX2M': () =>
@@ -300,7 +345,11 @@ describe('WaitingRoomPage video', () => {
     });
     return stream;
   }
-  const signals = (socket) => socket.sent.filter((message) => message.type === 'signal');
+  // Video negotiation only: camera and mic updates (data.media) travel the same way.
+  const signals = (socket) =>
+    socket.sent.filter((message) => message.type === 'signal' && !message.data.media);
+  const mediaUpdates = (socket) =>
+    socket.sent.filter((message) => message.type === 'signal' && message.data.media);
 
   it('shows my camera in my seat', async () => {
     bothSeated();
@@ -351,6 +400,26 @@ describe('WaitingRoomPage video', () => {
     });
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(signals(socket)).toHaveLength(1);
+  });
+
+  it('shows when another player turns their camera off', async () => {
+    bothSeated();
+    withCamera();
+    renderRoom();
+    await seatList();
+    const socket = FakeSocket.latest;
+    socket.open();
+    socket.push({ type: 'video-peers', peers: { [ME]: 1, [SOFIA]: 2 } });
+    await waitFor(() => expect(mediaUpdates(socket)).not.toHaveLength(0));
+
+    socket.push({
+      type: 'signal',
+      from: SOFIA,
+      fromConnection: 2,
+      to: ME,
+      data: { media: { camera: false, mic: false } },
+    });
+    expect(await screen.findByText('Camera off · Mic off')).toBeInTheDocument();
   });
 
   it('lets me mute and unmute my microphone', async () => {

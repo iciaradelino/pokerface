@@ -481,6 +481,32 @@
   --card-w: clamp(44px, 6.5cqw, 64px);
 }
 
+/* Turns my cards face down, for when someone sits next to me. Only changes this screen. */
+.seat__hide-cards {
+  align-self: center;
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+  background: var(--color-surface);
+  color: inherit;
+  cursor: pointer;
+}
+
+.seat__hide-cards:hover,
+.seat__hide-cards[aria-pressed='true'] {
+  background: var(--color-lime-soft);
+  color: var(--color-lime-text);
+}
+
+.seat__hide-cards:focus-visible {
+  outline: 3px solid var(--color-lime);
+  outline-offset: 2px;
+}
+
 /* The gesture being held: the ring over my tile fills up over the hold time (1 s), with the
    action in the middle, so I can see when it is about to fire. */
 .seat__tile .gesture-hold__label {

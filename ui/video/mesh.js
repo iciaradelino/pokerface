@@ -25,6 +25,10 @@ export function createMesh({
 }) {
   const peers = new Map();
   let localStream = null;
+  // Whether my camera and microphone are on, told to every peer so their tile can say so.
+  let localMedia = null;
+  // A peer's media can arrive before I have created that peer: kept until I do.
+  const earlyMedia = new Map();
 
   function createPeer(remoteId, connectionId) {
     const pc = new PeerConnection({ iceServers });
@@ -40,7 +44,9 @@ export function createMesh({
       ignoreOffer: false,
       stream: null,
       state: 'connecting',
+      media: earlyMedia.get(remoteId) ?? null,
     };
+    earlyMedia.delete(remoteId);
 
     pc.onnegotiationneeded = async () => {
       try {
@@ -74,6 +80,7 @@ export function createMesh({
       }
     }
     peers.set(remoteId, peer);
+    if (localMedia) sendToPeer(remoteId, peer, { media: localMedia });
     return peer;
   }
 
@@ -144,6 +151,12 @@ export function createMesh({
       }
     },
 
+    /** { camera: boolean, mic: boolean }: what I share, sent to every peer now and later. */
+    setLocalMedia(media) {
+      localMedia = media;
+      for (const [id, peer] of peers) sendToPeer(id, peer, { media });
+    },
+
     /** Admitted video sockets, keyed by player id. A reconnect replaces only that peer. */
     setPeers(roster) {
       for (const [id, peer] of peers) {
@@ -158,19 +171,33 @@ export function createMesh({
     /** Process a peer's descriptions and ICE candidates in the order they arrived. */
     handleSignal(from, data) {
       const peer = peers.get(from);
+      if (data?.media && typeof data.media === 'object') {
+        const media = { camera: data.media.camera !== false, mic: data.media.mic !== false };
+        if (!peer) {
+          if (earlyMedia.size < 20) earlyMedia.set(from, media);
+          return;
+        }
+        peer.media = media;
+        onChange();
+        return;
+      }
       if (!peer || (!data?.description && !data?.candidate)) return;
       peer.incoming = peer.incoming.then(() => receive(from, peer, data));
       return peer.incoming;
     },
 
-    /** Who I can currently see: { [playerId]: { stream, state } }. */
+    /**
+     * Who I can currently see: { [playerId]: { stream, state, media } }, where media is
+     * { camera, mic } (true when on) or null until that player says.
+     */
     remotes() {
       return Object.fromEntries(
-        [...peers].map(([id, { stream, state }]) => [id, { stream, state }]),
+        [...peers].map(([id, { stream, state, media }]) => [id, { stream, state, media }]),
       );
     },
 
     close() {
+      earlyMedia.clear();
       for (const id of [...peers.keys()]) removePeer(id);
     },
   };

@@ -144,6 +144,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   clearPlayerId();
+  sessionStorage.clear(); // a camera turned off in one test must not stay off in the next
 });
 
 describe('TablePage', () => {
@@ -533,6 +534,35 @@ describe('TablePage', () => {
     expect(await screen.findByRole('heading', { name: 'Main menu' })).toBeInTheDocument();
   });
 
+  it('gives me the host controls when the host leaves and I become the host', async () => {
+    mockServices({ 'GET /tables/K7QX2M': () => json(200, { ...TABLE, createdBy: SOFIA }) });
+    const socket = await renderLive();
+    expect(screen.queryByRole('button', { name: 'Auto deal' })).toBeNull();
+
+    socket.push(stateMessage({ host: ME }));
+    expect(button('Auto deal')).toBeInTheDocument();
+  });
+
+  it('turns my cards face down and back up, only on my screen', async () => {
+    const fetch = mockServices();
+    await renderLive();
+    const myCards = screen.getByRole('button', { name: 'Hide my cards' }).parentElement;
+    const cards = () => within(myCards).getAllByRole('img');
+    const faceUp = cards().map((card) => card.getAttribute('aria-label'));
+    expect(faceUp).not.toContain('Hidden card');
+    const calls = fetch.mock.calls.length;
+
+    fireEvent.click(button('Hide my cards'));
+    expect(cards().map((card) => card.getAttribute('aria-label'))).toEqual(
+      faceUp.map(() => 'Hidden card'),
+    );
+    expect(button('Show my cards')).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(button('Show my cards'));
+    expect(cards().map((card) => card.getAttribute('aria-label'))).toEqual(faceUp);
+    expect(fetch.mock.calls.length).toBe(calls); // nothing is sent to the server
+  });
+
   it('shows the seat of someone who left mid-hand as empty', async () => {
     mockServices();
     const seats = stateMessage().seats.map((seat) =>
@@ -610,7 +640,11 @@ describe('TablePage video', () => {
     });
     return stream;
   }
-  const signals = (socket) => socket.sent.filter((message) => message.type === 'signal');
+  // Video negotiation only: camera and mic updates (data.media) travel the same way.
+  const signals = (socket) =>
+    socket.sent.filter((message) => message.type === 'signal' && !message.data.media);
+  const mediaUpdates = (socket) =>
+    socket.sent.filter((message) => message.type === 'signal' && message.data.media);
 
   it('shows my camera and says when there is none', async () => {
     mockServices();
@@ -701,6 +735,33 @@ describe('TablePage video', () => {
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-pressed', 'false');
     expect(await screen.findByLabelText('Your camera')).toBeInTheDocument();
+  });
+
+  it('tells the other player when my camera or mic goes off, and shows theirs', async () => {
+    mockServices();
+    withCamera();
+    const socket = await renderLive();
+    await waitFor(() =>
+      expect(mediaUpdates(socket).at(-1)).toMatchObject({
+        to: SOFIA,
+        data: { media: { camera: true, mic: true } },
+      }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Turn off camera' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Mute' }));
+    await waitFor(() =>
+      expect(mediaUpdates(socket).at(-1).data.media).toEqual({ camera: false, mic: false }),
+    );
+
+    socket.push({
+      type: 'signal',
+      from: SOFIA,
+      fromConnection: 2,
+      to: ME,
+      data: { media: { camera: false, mic: true } },
+    });
+    expect(await screen.findByText('Camera off')).toBeInTheDocument(); // Sofía
+    expect(screen.getByText('Camera off · Mic off')).toBeInTheDocument(); // me
   });
 
   it('has no mute button without a microphone', async () => {

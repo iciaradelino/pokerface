@@ -333,6 +333,18 @@
   background: var(--color-negative);
 }
 
+/* Same box as the gestures one below it. */
+.waiting__removed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-5);
+}
+
+.waiting__removed h2 {
+  font-size: var(--text-section);
+}
+
 .waiting__removed ul {
   display: flex;
   flex-direction: column;
@@ -347,4 +359,5 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
+  font-size: var(--text-small);
 }

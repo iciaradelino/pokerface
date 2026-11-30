@@ -12,6 +12,11 @@
   object-fit: cover;
 }
 
+/* Another player's camera is off: keep playing their sound, show the silhouette instead. */
+.video-tile__video--hidden {
+  display: none;
+}
+
 /* Only my own picture is mirrored. */
 .video-tile__video--me {
   transform: scaleX(-1);
