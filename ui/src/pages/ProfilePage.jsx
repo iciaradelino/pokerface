@@ -14,7 +14,7 @@ import {
   gesturesOn,
   holdMsOf,
 } from '../gestureSettings.js';
-import { NAME_MAX, clearPlayerId, validateName } from '../player.js';
+import { NAME_MAX, clearPlayerId, forgetPlayer, validateName } from '../player.js';
 import { isPlayerGone, usePlayer } from '../usePlayer.js';
 import './ProfilePage.css';
 
@@ -116,6 +116,7 @@ export function ProfilePage() {
               <DeletePlayer
                 playerId={playerId}
                 onDeleted={() => {
+                  forgetPlayer(playerId);
                   clearPlayerId();
                   navigate('/', { replace: true });
                 }}

@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router';
 import { Avatar } from './Avatar.jsx';
 import { formatChips } from './Chips.jsx';
 import { Logo } from './Logo.jsx';
+import { getKnownPlayers, openFresh, savePlayerId, clearPlayerId } from '../player.js';
 import './TopBar.css';
 
 // The pages reached from your avatar, instead of a row of nav links.
@@ -39,13 +40,27 @@ export function TopBar({ player, showMainMenu = false }) {
   );
 }
 
-/** Your avatar as a button that opens a small menu: Main menu, How to play, Profile & settings. */
+/**
+ * Your avatar as a button that opens a small menu: Main menu, How to play, Profile & settings,
+ * and Switch player (the other players used on this device, and a new one).
+ */
 function PlayerMenu({ player }) {
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
   const wrapper = useRef(null);
   const button = useRef(null);
   const menuId = useId();
+  // Read when the menu opens, so a player added in another tab shows up
+  const others = open ? getKnownPlayers().filter((p) => p.id !== player.id) : [];
+
+  const switchTo = (id) => {
+    savePlayerId(id);
+    openFresh('/menu');
+  };
+  const newPlayer = () => {
+    clearPlayerId();
+    openFresh('/');
+  };
 
   // Closes on a click anywhere else, or on Escape (back to the avatar, so focus is not lost).
   useEffect(() => {
@@ -96,6 +111,21 @@ function PlayerMenu({ player }) {
                 </Link>
               </li>
             ))}
+          </ul>
+          <p className="top-bar__dropdown-name top-bar__switch-title">Switch player</p>
+          <ul>
+            {others.map((other) => (
+              <li key={other.id}>
+                <button type="button" className="top-bar__link" onClick={() => switchTo(other.id)}>
+                  {other.name}
+                </button>
+              </li>
+            ))}
+            <li>
+              <button type="button" className="top-bar__link" onClick={newPlayer}>
+                New player…
+              </button>
+            </li>
           </ul>
         </nav>
       )}

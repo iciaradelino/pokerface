@@ -3,7 +3,20 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { ProfilePage, signedChips } from '../src/pages/ProfilePage.jsx';
 import { TopBar } from '../src/components/TopBar.jsx';
-import { clearPlayerId, getPlayerId, savePlayerId } from '../src/player.js';
+import {
+  clearPlayerId,
+  getKnownPlayers,
+  getPlayerId,
+  rememberPlayer,
+  savePlayerId,
+} from '../src/player.js';
+
+// A full page reload cannot run in the tests: check where it would go instead
+const fresh = vi.hoisted(() => vi.fn());
+vi.mock('../src/player.js', async (importOriginal) => ({
+  ...(await importOriginal()),
+  openFresh: fresh,
+}));
 
 const ME = 'aaaaaaaa-0000-4000-8000-000000000001';
 const ALEX = {
@@ -72,6 +85,8 @@ beforeEach(() => savePlayerId(ME));
 afterEach(() => {
   vi.unstubAllGlobals();
   clearPlayerId();
+  localStorage.clear(); // the players remembered on this device
+  fresh.mockClear();
 });
 
 describe('ProfilePage', () => {
@@ -187,9 +202,18 @@ describe('ProfilePage', () => {
     mockServices({
       [`GET /players/${ME}`]: () => json(404, { code: 'NOT_FOUND', message: 'Player not found' }),
     });
+    rememberPlayer({ id: ME, name: 'Alex', avatar: '#B8F23A' });
     renderProfile();
     expect(await screen.findByRole('heading', { name: 'At /' })).toBeInTheDocument();
     expect(getPlayerId()).toBeNull();
+    expect(getKnownPlayers()).toEqual([]); // the menu no longer offers a player that is gone
+  });
+
+  it('remembers the player on this device for the switch player menu', async () => {
+    mockServices();
+    renderProfile();
+    await screen.findByText('Playing since October 2026');
+    expect(getKnownPlayers()).toEqual([{ id: ME, name: 'Alex', avatar: '#B8F23A' }]);
   });
 
   it('deletes the player only after confirming, then starts over', async () => {
@@ -206,6 +230,7 @@ describe('ProfilePage', () => {
 
     expect(await screen.findByRole('heading', { name: 'At /' })).toBeInTheDocument();
     expect(getPlayerId()).toBeNull();
+    expect(getKnownPlayers()).toEqual([]);
   });
 
   it('keeps the player when deleting fails', async () => {
@@ -262,6 +287,35 @@ describe('TopBar menu', () => {
     fireEvent.click(within(menu).getByRole('link', { name: 'Profile & settings' }));
     expect(screen.getByRole('heading', { name: 'At /profile' })).toBeInTheDocument();
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+  });
+
+  it('switches to another player used on this device', () => {
+    savePlayerId(ME);
+    rememberPlayer({ id: ME, name: 'Alex', avatar: '#B8F23A' });
+    rememberPlayer({
+      id: 'bbbbbbbb-0000-4000-8000-000000000002',
+      name: 'Sofía',
+      avatar: '#8FB3FF',
+    });
+    renderBar();
+    fireEvent.click(avatar());
+    const menu = screen.getByRole('navigation', { name: 'Menu' });
+    // The player I am is not offered, the others are
+    expect(within(menu).queryByRole('button', { name: 'Alex' })).toBeNull();
+    fireEvent.click(within(menu).getByRole('button', { name: 'Sofía' }));
+    expect(getPlayerId()).toBe('bbbbbbbb-0000-4000-8000-000000000002');
+    expect(fresh).toHaveBeenCalledWith('/menu');
+  });
+
+  it('starts a new player without losing the one I leave', () => {
+    savePlayerId(ME);
+    rememberPlayer({ id: ME, name: 'Alex', avatar: '#B8F23A' });
+    renderBar();
+    fireEvent.click(avatar());
+    fireEvent.click(screen.getByRole('button', { name: 'New player…' }));
+    expect(getPlayerId()).toBeNull();
+    expect(fresh).toHaveBeenCalledWith('/');
+    expect(getKnownPlayers().map((p) => p.id)).toEqual([ME]); // still there to come back to
   });
 
   it('closes on Escape and on a click outside', () => {
