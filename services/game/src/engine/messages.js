@@ -150,11 +150,15 @@ function publicResult(result) {
  * except the ones revealed at showdown (in `result.revealed`).
  *
  * @param {object} table engine table
- * @param {{ timerEndsAt?: string | null, paused?: boolean, autoNext?: boolean }} [options]
- *   current turn deadline (ISO time), whether the game service has paused dealing new hands, and
- *   whether the next hand is dealt by itself (false: someone has to ask for it)
+ * @param {{ timerEndsAt?: string | null, paused?: boolean, autoNext?: boolean, host?: string }}
+ *   [options] current turn deadline (ISO time), whether the game service has paused dealing new
+ *   hands, whether the next hand is dealt by itself (false: someone has to ask for it), and the
+ *   playerId of the table's host, who can start, pause and delete it (left out if not given)
  */
-export function publicState(table, { timerEndsAt = null, paused = false, autoNext = true } = {}) {
+export function publicState(
+  table,
+  { timerEndsAt = null, paused = false, autoNext = true, host = null } = {},
+) {
   const hand = table.hand;
   const live = isHandInProgress(table);
   const handPlayers = new Map((hand?.players ?? []).map((p) => [p.id, p]));
@@ -171,6 +175,7 @@ export function publicState(table, { timerEndsAt = null, paused = false, autoNex
     type: 'state',
     paused,
     autoNext,
+    ...(host && { host }),
     handNumber: table.handNumber,
     stage: hand === null ? 'waiting' : hand.phase,
     board: hand === null ? [] : [...hand.board],

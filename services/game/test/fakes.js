@@ -107,6 +107,9 @@ export function fakeTablesRepository({ newTablesPaused = false } = {}) {
       table.seats = table.seats.filter((seat) => seat.playerId !== playerId);
       return table.seats.length < before;
     },
+    async setHost(id, playerId) {
+      rows.get(id).createdBy = playerId;
+    },
     async setPaused(id, paused) {
       if (!rows.has(id)) return false;
       rows.get(id).paused = paused;
