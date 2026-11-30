@@ -1,9 +1,18 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useReducer, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
+import { ApiError } from '../api/http.js';
+import { playersApi } from '../api/playersApi.js';
 import { Avatar } from './Avatar.jsx';
 import { formatChips } from './Chips.jsx';
+import { Icon } from './Icon.jsx';
 import { Logo } from './Logo.jsx';
-import { getKnownPlayers, openFresh, savePlayerId, clearPlayerId } from '../player.js';
+import {
+  clearPlayerId,
+  forgetPlayer,
+  getKnownPlayers,
+  openFresh,
+  savePlayerId,
+} from '../player.js';
 import './TopBar.css';
 
 // The pages reached from your avatar, instead of a row of nav links.
@@ -65,6 +74,10 @@ function PlayerMenu({ player, onLeaveSeat }) {
   const wrapper = useRef(null);
   const button = useRef(null);
   const menuId = useId();
+  const [, refresh] = useReducer((n) => n + 1, 0);
+  const [confirming, setConfirming] = useState(null); // id of the player asked about
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState(null);
   // Read when the menu opens, so a player added in another tab shows up
   const others = open ? getKnownPlayers().filter((p) => p.id !== player.id) : [];
 
@@ -81,15 +94,44 @@ function PlayerMenu({ player, onLeaveSeat }) {
     openFresh('/');
   };
 
+  function askToDelete(id) {
+    setDeleteError(null);
+    setConfirming(id);
+  }
+
+  // Deletes another player for good (the same call as "Delete player" in the profile), then takes
+  // them off this device's list. A player the server no longer has just leaves the list.
+  async function deletePlayer(id) {
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await playersApi.remove(id);
+    } catch (err) {
+      if (!(err instanceof ApiError && err.status === 404)) {
+        setDeleteError('Player service unavailable. That player was not deleted; try again.');
+        setDeleting(false);
+        return;
+      }
+    }
+    forgetPlayer(id);
+    setConfirming(null);
+    setDeleting(false);
+    refresh();
+  }
+
   // Closes on a click anywhere else, or on Escape (back to the avatar, so focus is not lost).
   useEffect(() => {
     if (!open) return undefined;
     const onPointer = (event) => {
-      if (!wrapper.current?.contains(event.target)) setOpen(false);
+      if (!wrapper.current?.contains(event.target)) {
+        setOpen(false);
+        setConfirming(null);
+      }
     };
     const onKey = (event) => {
       if (event.key !== 'Escape') return;
       setOpen(false);
+      setConfirming(null);
       button.current?.focus();
     };
     document.addEventListener('pointerdown', onPointer);
@@ -133,13 +175,55 @@ function PlayerMenu({ player, onLeaveSeat }) {
           </ul>
           <p className="top-bar__dropdown-name top-bar__switch-title">Switch player</p>
           <ul>
-            {others.map((other) => (
-              <li key={other.id}>
-                <button type="button" className="top-bar__link" onClick={() => switchTo(other.id)}>
-                  {other.name}
-                </button>
-              </li>
-            ))}
+            {others.map((other) =>
+              confirming === other.id ? (
+                <li key={other.id} className="top-bar__confirm">
+                  <p className="text-small">Delete {other.name}? This cannot be undone.</p>
+                  {deleteError && (
+                    <p className="text-small top-bar__error" role="alert">
+                      {deleteError}
+                    </p>
+                  )}
+                  <div className="row">
+                    <button
+                      type="button"
+                      className="top-bar__confirm-btn"
+                      onClick={() => setConfirming(null)}
+                      disabled={deleting}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      className="top-bar__confirm-btn top-bar__confirm-btn--danger"
+                      onClick={() => deletePlayer(other.id)}
+                      disabled={deleting}
+                    >
+                      {deleting ? 'Deleting…' : 'Yes, delete'}
+                    </button>
+                  </div>
+                </li>
+              ) : (
+                <li key={other.id} className="top-bar__player">
+                  <button
+                    type="button"
+                    className="top-bar__link"
+                    onClick={() => switchTo(other.id)}
+                  >
+                    {other.name}
+                  </button>
+                  <button
+                    type="button"
+                    className="top-bar__delete"
+                    aria-label={`Delete ${other.name}`}
+                    title={`Delete ${other.name}`}
+                    onClick={() => askToDelete(other.id)}
+                  >
+                    <Icon name="trash" size={16} />
+                  </button>
+                </li>
+              ),
+            )}
             <li>
               <button type="button" className="top-bar__link" onClick={newPlayer}>
                 New player…

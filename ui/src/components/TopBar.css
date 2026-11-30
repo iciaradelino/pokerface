@@ -100,6 +100,76 @@
   padding-top: var(--space-3);
 }
 
+.top-bar__player {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.top-bar__player .top-bar__link {
+  flex: 1;
+  width: auto;
+}
+
+.top-bar__delete {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: none;
+  color: var(--color-muted);
+  cursor: pointer;
+}
+
+.top-bar__delete:hover,
+.top-bar__delete:focus-visible {
+  background: var(--color-danger-bg);
+  color: var(--color-negative);
+}
+
+.top-bar__confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-danger-border);
+  border-radius: var(--radius-card);
+  background: var(--color-danger-bg);
+}
+
+.top-bar__confirm .row {
+  gap: var(--space-2);
+}
+
+.top-bar__confirm-btn {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-small);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.top-bar__confirm-btn--danger {
+  border-color: var(--color-negative);
+  color: var(--color-negative);
+}
+
+.top-bar__confirm-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.top-bar__error {
+  color: var(--color-negative);
+}
+
 .top-bar__link:hover,
 .top-bar__link:focus-visible {
   background: var(--color-surface-2);
