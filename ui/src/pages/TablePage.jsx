@@ -91,6 +91,7 @@ export function TablePage() {
   const [leaving, setLeaving] = useState(false);
   const [dealing, setDealing] = useState(false); // changing how hands are dealt, or asking for one
   const [dealError, setDealError] = useState(null);
+  const [savingShowCards, setSavingShowCards] = useState(false);
   const [returnError, setReturnError] = useState(null);
   const [problem, setProblem] = useState(null); // notFound | notSeated | unavailable
 
@@ -253,6 +254,21 @@ export function TablePage() {
     setDealing(false);
   }
 
+  // Whether my cards are shown if I lose at showdown: my own setting, from my private message
+  // (on by default). A winner always shows. Missing with an older game service: no button then.
+  const showCards = mine?.showCards;
+  async function toggleShowCards() {
+    setSavingShowCards(true);
+    setDealError(null);
+    try {
+      await gameApi.setShowCards(code, playerId, !showCards);
+    } catch (err) {
+      if (isPlayerGone(err)) return startOver();
+      setDealError(err instanceof ApiError ? err.message : 'Tables unavailable');
+    }
+    setSavingShowCards(false);
+  }
+
   if (live?.paused && !inHand) return <Navigate to={`/tables/${code}`} replace />;
 
   const blinds = inHand ? blindPlayers(state?.seats, state?.dealer) : {};
@@ -304,6 +320,24 @@ export function TablePage() {
               <Icon name={video.micOn ? 'mic' : 'micOff'} />
             </button>
           )}
+
+          {typeof showCards === 'boolean' && (
+            <button
+              type="button"
+              className="table-bar__btn table-bar__btn--toggle"
+              aria-pressed={showCards}
+              disabled={savingShowCards}
+              title={
+                showCards
+                  ? 'If you lose at showdown, everyone sees your cards. Click to keep them hidden.'
+                  : 'If you lose at showdown, your cards stay hidden. Click to show them.'
+              }
+              onClick={toggleShowCards}
+            >
+              Show cards
+            </button>
+          )}
+
           {isHost && live && (
             <button
               type="button"
@@ -587,7 +621,7 @@ function SeatSpot({
                 <path d="M26 90c0-20 15-32 34-32s34 12 34 32Z" />
               </svg>
             </VideoTile>
-            {gestures?.status === 'on' && <GestureHold gestures={gestures} size={24} />}
+            {gestures?.status === 'on' && <GestureHold gestures={gestures} size={72} />}
             {/* Face-down cards in the corner of everyone else still in the hand */}
             {!isMe && hasCards && !holeCards?.length && (
               <span className="seat__backs" aria-hidden="true">

@@ -33,6 +33,13 @@ export const gameApi = {
    */
   setAutoDeal: (id, playerId, autoDeal) =>
     game(`${table(id)}/auto-deal`, { method: 'POST', body: { playerId, autoDeal } }),
+
+  /**
+   * Any seated player, for themselves: show (true) or hide (false) their cards if they lose at
+   * showdown. A winner always shows. 403 if not seated.
+   */
+  setShowCards: (id, playerId, show) =>
+    game(`${table(id)}/show-cards`, { method: 'POST', body: { playerId, show } }),
   /** Any seated player: deal the next hand now. 409 while a hand is being played. */
   nextHand: (id, playerId) =>
     game(`${table(id)}/next-hand`, { method: 'POST', body: { playerId } }),

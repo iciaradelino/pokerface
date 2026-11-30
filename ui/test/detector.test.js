@@ -208,17 +208,58 @@ describe('gesture detector', () => {
     expect(later.fired).toEqual([{ action: 'call' }]);
   });
 
-  it('keeps the progress when the gesture is lost for a frame', () => {
+  it('keeps the hold through frames where the gesture is missed', () => {
     const detector = createDetector();
-    const held = show(detector, [hand('Thumb_Up')], { ms: 600 });
-    const blink = detector.update([], held.now, MY_TURN);
-    expect(blink).toMatchObject({ action: 'call', progress: held.out.progress });
-    const back = show(detector, [hand('Thumb_Up')], { from: held.now + FRAME_MS, ms: 400 });
+    const held = show(detector, [hand('Thumb_Up')], { ms: 400 });
+    // Missed for a moment: the hold is kept, and the ring waits where the hand was last seen
+    const missed = show(detector, [], { from: held.now, ms: TIMING.graceMs - 100 });
+    expect(missed.out).toMatchObject({ action: 'call', progress: 0.4 });
+    // Seen again, it carries on from when it started
+    const back = show(detector, [hand('Thumb_Up')], { from: missed.now, ms: 200 });
     expect(back.fired).toEqual([{ action: 'call' }]);
 
+    // Gone for longer than graceMs (a lowered hand), the hold ends
     const lost = createDetector();
     const again = show(lost, [hand('Thumb_Up')], { ms: 600 });
     expect(lost.update([], again.now + TIMING.graceMs + 1, MY_TURN).action).toBeNull();
+  });
+
+  it('keeps going while MediaPipe is less sure of a gesture already held', () => {
+    const detector = createDetector();
+    const start = show(detector, [hand('Thumb_Up')], { ms: 300 });
+    const unsure = show(detector, [hand('Thumb_Up', { score: 0.45 })], {
+      from: start.now,
+      ms: 800,
+    });
+    expect(unsure.fired).toEqual([{ action: 'call' }]);
+    // ...but an unsure reading does not start a hold
+    expect(show(createDetector(), [hand('Thumb_Up', { score: 0.45 })], { ms: 1500 }).fired).toEqual(
+      [],
+    );
+  });
+
+  it('fills and fires on a slow laptop that misses frames', () => {
+    // 4 frames a second, and every third one MediaPipe sees no thumbs up
+    const detector = createDetector();
+    let fired = null;
+    let now = 0;
+    const seen = [];
+    for (let frame = 0; !fired && now < 3000; frame += 1, now += 250) {
+      const out = detector.update(frame % 3 === 2 ? [] : [hand('Thumb_Up')], now, MY_TURN);
+      fired = out.fired;
+      if (!fired) seen.push(out.progress);
+    }
+    expect(fired).toEqual({ action: 'call' });
+    expect(now).toBeLessThanOrEqual(1500);
+    expect(seen.every((progress, i) => i === 0 || progress >= seen[i - 1])).toBe(true); // never set back
+  });
+
+  it('ignores a single misread frame of another gesture', () => {
+    const detector = createDetector();
+    const up = show(detector, [hand('Thumb_Up')], { ms: 500 });
+    expect(detector.update([hand('Thumb_Down')], up.now, MY_TURN).action).toBe('call');
+    const rest = show(detector, [hand('Thumb_Up')], { from: up.now + FRAME_MS, ms: 500 });
+    expect(rest.fired).toEqual([{ action: 'call' }]);
   });
 
   it('starts the hold again when the gesture changes', () => {

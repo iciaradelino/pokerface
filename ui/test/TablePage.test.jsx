@@ -800,6 +800,48 @@ describe('TablePage next hand', () => {
     await waitFor(() => expect(bodyOf(fetch, '/tables/K7QX2M/auto-deal').autoDeal).toBe(true));
   });
 
+  it('lets me hide my cards if I lose, and show them again', async () => {
+    const fetch = mockServices({ 'POST /tables/K7QX2M/show-cards': () => json(200, {}) });
+    const socket = await renderLive(over(), { ...quiet(), showCards: true });
+    const toggle = screen.getByRole('button', { name: 'Show cards' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(toggle);
+    await waitFor(() =>
+      expect(bodyOf(fetch, '/tables/K7QX2M/show-cards')).toEqual({ playerId: ME, show: false }),
+    );
+
+    // The game service sends my new setting back in my private message.
+    act(() => socket.push({ ...quiet(), showCards: false }));
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(toggle);
+    await waitFor(() =>
+      expect(
+        fetch.mock.calls
+          .filter(([url]) => url.endsWith('/show-cards'))
+          .map(([, init]) => JSON.parse(init.body)),
+      ).toEqual([
+        { playerId: ME, show: false },
+        { playerId: ME, show: true },
+      ]),
+    );
+  });
+
+  it('shows no cards button when the game service does not send the setting', async () => {
+    mockServices();
+    await renderLive(over(), quiet());
+    expect(screen.queryByRole('button', { name: 'Show cards' })).toBeNull();
+  });
+
+  it('says why when the cards setting cannot be changed', async () => {
+    mockServices({
+      'POST /tables/K7QX2M/show-cards': () =>
+        json(403, { code: 'NOT_SEATED', message: 'You are not at this table' }),
+    });
+    await renderLive(over(), { ...quiet(), showCards: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Show cards' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('You are not at this table');
+  });
+
   it('gives the toggle to the host only, but the Next hand button to everyone', async () => {
     mockServices({ 'GET /tables/K7QX2M': () => json(200, { ...TABLE, createdBy: SOFIA }) });
     await renderLive(over({ autoNext: false }), quiet());

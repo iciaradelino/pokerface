@@ -39,12 +39,27 @@ export function gestureMessage(gestures, { myTurn }) {
   return 'Show a gesture.';
 }
 
-/** Progress ring for the gesture being held. */
-export function GestureRing({ action, progress, size = 96, label }) {
+/**
+ * Progress ring for the gesture being held. With `watch` (useGestures' watchHold) it fills itself
+ * on every camera frame, straight from the detection loop, without waiting for the page to
+ * re-render; `progress` is then only where it starts.
+ */
+export function GestureRing({ action, progress = 0, size = 96, label, watch }) {
   const r = size / 2 - 6;
   const length = 2 * Math.PI * r;
+  const ringRef = useRef(null);
+  const barRef = useRef(null);
+  useEffect(() => {
+    if (!watch) return undefined;
+    return watch((hold) => {
+      const now = hold.action === action ? hold.progress : 0;
+      barRef.current?.setAttribute('stroke-dashoffset', String(length * (1 - now)));
+      ringRef.current?.setAttribute('aria-valuenow', String(Math.round(now * 100)));
+    });
+  }, [watch, action, length]);
   return (
     <svg
+      ref={ringRef}
       className="gesture-ring"
       width={size}
       height={size}
@@ -57,6 +72,7 @@ export function GestureRing({ action, progress, size = 96, label }) {
     >
       <circle className="gesture-ring__track" cx={size / 2} cy={size / 2} r={r} />
       <circle
+        ref={barRef}
         className={`gesture-ring__bar gesture-ring__bar--${action ?? 'none'}`}
         cx={size / 2}
         cy={size / 2}
@@ -74,8 +90,9 @@ export function GestureRing({ action, progress, size = 96, label }) {
  * amount while an open palm picks it. Nothing when no gesture is seen.
  */
 export function GestureHold({ gestures, size = 96 }) {
-  const { action, progress, raising, raiseAmount } = gestures;
+  const { action, raising, raiseAmount, watchHold, readHold } = gestures;
   if (!action && !raising) return null;
+  const progress = readHold ? readHold().progress : (gestures.progress ?? 0);
   const label = raising
     ? `${ACTION_LABELS.raise} ${formatChips(raiseAmount)}`
     : ACTION_LABELS[action];
@@ -84,6 +101,7 @@ export function GestureHold({ gestures, size = 96 }) {
       <GestureRing
         action={action ?? 'raise'}
         progress={action ? progress : 0}
+        watch={action ? watchHold : undefined}
         size={size}
         label={action ? undefined : 'Picking the raise amount'}
       />
