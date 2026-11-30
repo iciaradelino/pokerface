@@ -543,6 +543,26 @@ describe('TablePage', () => {
     expect(button('Auto deal')).toBeInTheDocument();
   });
 
+  it('turns my cards face down and back up, only on my screen', async () => {
+    const fetch = mockServices();
+    await renderLive();
+    const myCards = screen.getByRole('button', { name: 'Hide my cards' }).parentElement;
+    const cards = () => within(myCards).getAllByRole('img');
+    const faceUp = cards().map((card) => card.getAttribute('aria-label'));
+    expect(faceUp).not.toContain('Hidden card');
+    const calls = fetch.mock.calls.length;
+
+    fireEvent.click(button('Hide my cards'));
+    expect(cards().map((card) => card.getAttribute('aria-label'))).toEqual(
+      faceUp.map(() => 'Hidden card'),
+    );
+    expect(button('Show my cards')).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(button('Show my cards'));
+    expect(cards().map((card) => card.getAttribute('aria-label'))).toEqual(faceUp);
+    expect(fetch.mock.calls.length).toBe(calls); // nothing is sent to the server
+  });
+
   it('shows the seat of someone who left mid-hand as empty', async () => {
     mockServices();
     const seats = stateMessage().seats.map((seat) =>

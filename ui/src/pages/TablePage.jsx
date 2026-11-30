@@ -92,6 +92,8 @@ export function TablePage() {
   const [dealing, setDealing] = useState(false); // changing how hands are dealt, or asking for one
   const [dealError, setDealError] = useState(null);
   const [savingShowCards, setSavingShowCards] = useState(false);
+  // Only on this screen: turns my cards face down so someone sitting next to me cannot see them.
+  const [cardsHidden, setCardsHidden] = useState(false);
   const [returnError, setReturnError] = useState(null);
   const [problem, setProblem] = useState(null); // notFound | notSeated | unavailable
 
@@ -487,6 +489,8 @@ export function TablePage() {
                         ? mine?.holeCards
                         : state.result?.revealed?.[seat?.playerId]
                     }
+                    cardsHidden={cardsHidden}
+                    onToggleCards={() => setCardsHidden((hidden) => !hidden)}
                   />
                 ))}
 
@@ -578,6 +582,8 @@ function SeatSpot({
   note,
   timerEndsAt,
   holeCards,
+  cardsHidden = false,
+  onToggleCards,
   video,
   gestures,
 }) {
@@ -614,8 +620,29 @@ function SeatSpot({
         {holeCards?.length > 0 && (
           <div className={isMe ? 'seat__cards seat__cards--mine' : 'seat__cards'}>
             {holeCards.map((card) => (
-              <PlayingCard key={card} card={card} size={isMe ? 'lg' : 'sm'} className="deal-in" />
+              <PlayingCard
+                key={card}
+                card={isMe && cardsHidden ? null : card}
+                size={isMe ? 'lg' : 'sm'}
+                className="deal-in"
+              />
             ))}
+            {isMe && onToggleCards && (
+              <button
+                type="button"
+                className="seat__hide-cards"
+                aria-pressed={cardsHidden}
+                aria-label={cardsHidden ? 'Show my cards' : 'Hide my cards'}
+                title={
+                  cardsHidden
+                    ? 'Turn your cards face up again'
+                    : 'Turn your cards face down so people near you cannot see them'
+                }
+                onClick={onToggleCards}
+              >
+                <Icon name={cardsHidden ? 'eyeOff' : 'eye'} size={18} />
+              </button>
+            )}
           </div>
         )}
         <div className="seat__frame">
