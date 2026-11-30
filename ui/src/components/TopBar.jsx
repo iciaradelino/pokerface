@@ -13,15 +13,28 @@ export const MENU_LINKS = [
   { to: '/profile', label: 'Profile & settings' },
 ];
 
-/** Logo on the left; Main menu (optional), your chips and avatar on the right. */
-export function TopBar({ player, showMainMenu = false }) {
+/**
+ * Logo on the left; Main menu (optional), your chips and avatar on the right. `onMainMenu`, if
+ * given, runs instead of following the Main menu link (e.g. to leave the table first).
+ */
+export function TopBar({ player, showMainMenu = false, onMainMenu }) {
   return (
     <header className="top-bar">
       <Logo />
       {(showMainMenu || player) && (
         <div className="row top-bar__me">
           {showMainMenu && (
-            <Link className="btn btn--ghost top-bar__main-menu" to="/menu">
+            <Link
+              className="btn btn--ghost top-bar__main-menu"
+              to="/menu"
+              onClick={
+                onMainMenu &&
+                ((event) => {
+                  event.preventDefault();
+                  onMainMenu();
+                })
+              }
+            >
               Main menu
             </Link>
           )}
