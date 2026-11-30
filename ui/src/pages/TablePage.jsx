@@ -490,6 +490,7 @@ export function TablePage() {
                         : state.result?.revealed?.[seat?.playerId]
                     }
                     cardsHidden={cardsHidden}
+                    myHand={seat?.playerId === playerId ? mine?.hand : null}
                     onToggleCards={() => setCardsHidden((hidden) => !hidden)}
                   />
                 ))}
@@ -561,7 +562,11 @@ export function TablePage() {
             onGuideToggle={() => setGuideOpen(!guideOpen)}
           />
           {rankingsOpen && (
-            <HandRankingsPanel id="hand-rankings" onClose={() => setRankingsOpen(false)} />
+            <HandRankingsPanel
+              id="hand-rankings"
+              onClose={() => setRankingsOpen(false)}
+              current={cardsHidden ? null : mine?.handName}
+            />
           )}
         </aside>
       </main>
@@ -584,6 +589,7 @@ function SeatSpot({
   holeCards,
   cardsHidden = false,
   onToggleCards,
+  myHand,
   video,
   gestures,
 }) {
@@ -642,6 +648,12 @@ function SeatSpot({
               >
                 <Icon name={cardsHidden ? 'eyeOff' : 'eye'} size={18} />
               </button>
+            )}
+            {/* What I have so far, under my cards. Hidden with them, so nobody nearby reads it. */}
+            {isMe && myHand && !cardsHidden && (
+              <span className="seat__my-hand" title="Your best hand so far">
+                {myHand}
+              </span>
             )}
           </div>
         )}

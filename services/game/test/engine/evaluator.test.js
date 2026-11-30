@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { Category, compareScores, evaluateBest } from '../../src/engine/evaluator.js';
+import {
+  Category,
+  compareScores,
+  describeCurrentHand,
+  evaluateBest,
+} from '../../src/engine/evaluator.js';
 
 const best = (cards) => evaluateBest(cards.split(' '));
 const beats = (a, b) => compareScores(best(a).score, best(b).score) > 0;
@@ -96,5 +101,34 @@ describe('best of seven', () => {
     expect(() => evaluateBest('As Ks Qs Js Ts 9s 8s 7s'.split(' '))).toThrow(TypeError);
     expect(() => evaluateBest('As As Qs Js Ts'.split(' '))).toThrow(TypeError);
     expect(() => evaluateBest('As Xs Qs Js Ts'.split(' '))).toThrow(TypeError);
+  });
+});
+
+describe('the hand a player has so far', () => {
+  it('names a pocket pair or the high card before the flop', () => {
+    expect(describeCurrentHand(['As', 'Ad'])).toEqual({
+      name: 'Pair',
+      description: 'Pair of Aces',
+    });
+    expect(describeCurrentHand(['7c', 'Kd'])).toEqual({
+      name: 'High Card',
+      description: 'King high',
+    });
+  });
+
+  it('uses the board once there are five cards or more', () => {
+    const describe = (hole, board) => describeCurrentHand(hole, board).description;
+    expect(describe(['As', 'Kd'], ['Ah', '7c', '2d'])).toBe('Pair of Aces');
+    expect(describe(['As', 'Kd'], ['Ah', 'Kc', '2d', 'Ks'])).toBe('Full House, Kings full of Aces');
+    expect(describeCurrentHand(['9s', '8s'], ['7s', '6s', '5s', '2d', '2c'])).toEqual({
+      name: 'Straight Flush',
+      description: 'Straight Flush, Nine high',
+    });
+    expect(describeCurrentHand(['As', 'Ks'], ['Qs', 'Js', 'Ts']).name).toBe('Royal Flush');
+  });
+
+  it('is null without cards', () => {
+    expect(describeCurrentHand([])).toBeNull();
+    expect(describeCurrentHand(undefined)).toBeNull();
   });
 });

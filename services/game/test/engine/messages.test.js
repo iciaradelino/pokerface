@@ -307,6 +307,8 @@ describe('privateState', () => {
       type: 'private',
       playerId: 'ana',
       holeCards: ['As', 'Ad'],
+      hand: 'Pair of Aces',
+      handName: 'Pair',
       legalActions: ['fold', 'call', 'raise', 'allin'],
       toCall: 10,
       minRaise: 20,
@@ -320,6 +322,8 @@ describe('privateState', () => {
       type: 'private',
       playerId: 'ben',
       holeCards: ['Kc', 'Kd'],
+      hand: 'Pair of Kings',
+      handName: 'Pair',
       legalActions: [],
       toCall: 0,
       minRaise: null,
@@ -333,6 +337,13 @@ describe('privateState', () => {
     const finished = play(started(), ['ana', { action: 'fold' }], ['ben', { action: 'fold' }]);
     expect(privateState(finished, 'cy')).toMatchObject({ legalActions: [], minRaise: null });
     expect(privateState(finished, 'cy').holeCards).toEqual(['7c', '2d']);
+  });
+
+  it('names what the player has so far, and nothing once they fold or have no cards', () => {
+    expect(privateState(table3(), 'ana').hand).toBeNull();
+    const finished = play(started(), ['ana', { action: 'fold' }], ['ben', { action: 'fold' }]);
+    expect(privateState(finished, 'ana')).toMatchObject({ hand: null, handName: null });
+    expect(privateState(finished, 'cy').hand).toBe('Seven high');
   });
 });
 

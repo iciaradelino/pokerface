@@ -47,13 +47,23 @@ export function useHandRankingsOpen() {
   return [open, change];
 }
 
-/** The list of hands, strongest first, like a printed cheat sheet. */
-export function HandRankingsList() {
+/**
+ * The list of hands, strongest first, like a printed cheat sheet. `current` (a name from the
+ * list) highlights the hand I have right now.
+ */
+export function HandRankingsList({ current = null }) {
   return (
     <ol className="hand-rankings__list">
       {HAND_RANKINGS.map(({ name, cards }) => (
-        <li key={name} className="hand-rankings__row">
-          <span className="hand-rankings__name">{name}</span>
+        <li
+          key={name}
+          className={`hand-rankings__row${name === current ? ' hand-rankings__row--current' : ''}`}
+          aria-current={name === current ? 'true' : undefined}
+        >
+          <span className="hand-rankings__name">
+            {name}
+            {name === current && <span className="visually-hidden"> (your hand)</span>}
+          </span>
           {/* Examples only: hidden from screen readers so they are not mistaken for the
               cards in play. The name says the hand. */}
           <span className="hand-rankings__cards" aria-hidden="true">
@@ -68,7 +78,7 @@ export function HandRankingsList() {
 }
 
 /** The cheat sheet as a panel in the table's side column, beside the game. */
-export function HandRankingsPanel({ id, onClose }) {
+export function HandRankingsPanel({ id, onClose, current = null }) {
   return (
     <section id={id} className="panel panel--dark hand-rankings" aria-label="Hand rankings">
       <header className="hand-rankings__header">
@@ -83,7 +93,7 @@ export function HandRankingsPanel({ id, onClose }) {
           ×
         </button>
       </header>
-      <HandRankingsList />
+      <HandRankingsList current={current} />
       <p className="hand-rankings__hint">Strongest at the top. Your best 5 cards count.</p>
     </section>
   );

@@ -453,6 +453,25 @@
 }
 
 /* What the player has put in during the whole hand, quieter than the note above it */
+/* My hand and the turn note side by side, wrapping only when the seat is too narrow */
+/* Under my cards (not under the eye button), so it does not push the tile's notes down */
+.seat__my-hand {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  right: calc(32px + var(--space-2));
+  left: 0;
+  width: fit-content;
+  margin-inline: auto;
+  padding: 2px var(--space-3);
+  border: 1px solid var(--color-lime);
+  border-radius: var(--radius-pill);
+  background: rgba(8, 8, 14, 0.6);
+  color: var(--color-lime);
+  font-size: var(--text-caption);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 .seat__invested {
   color: var(--color-on-dark-muted);
   font-size: var(--text-caption);
@@ -784,6 +803,12 @@
   .seat__cards--mine {
     position: static;
     margin-bottom: calc(-1 * var(--space-6));
+  }
+
+  /* No room under the cards on a phone either: the hand goes on the end of the row */
+  .seat__cards--mine .seat__my-hand {
+    position: static;
+    align-self: center;
   }
 
   .seat__cards--mine .playing-card {

@@ -543,6 +543,26 @@ describe('TablePage', () => {
     expect(button('Auto deal')).toBeInTheDocument();
   });
 
+  it('shows the hand I have so far under my camera and in the rankings, and hides it with my cards', async () => {
+    mockServices();
+    await renderLive(stateMessage(), privateMessage({ hand: 'Pair of Aces', handName: 'Pair' }));
+    const mySeat = screen.getByLabelText(/^You, /);
+    expect(within(mySeat).getByText('Pair of Aces')).toBeInTheDocument();
+    const rankings = screen.getByRole('region', { name: 'Hand rankings' });
+    const highlighted = () => rankings.querySelector('[aria-current="true"]');
+    expect(highlighted()).toHaveTextContent('Pair (your hand)');
+
+    fireEvent.click(button('Hide my cards'));
+    expect(within(mySeat).queryByText('Pair of Aces')).toBeNull();
+    expect(highlighted()).toBeNull();
+  });
+
+  it('shows no hand once I have folded', async () => {
+    mockServices();
+    await renderLive(stateMessage(), privateMessage({ hand: null }));
+    expect(screen.queryByTitle('Your best hand so far')).toBeNull();
+  });
+
   it('turns my cards face down and back up, only on my screen', async () => {
     const fetch = mockServices();
     await renderLive();

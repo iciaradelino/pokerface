@@ -32,6 +32,18 @@ describe('hand rankings cheat sheet', () => {
     }
   });
 
+  it('highlights the hand I have right now, and nothing without one', () => {
+    const { rerender } = render(<HandRankingsPanel onClose={() => {}} current="Pair" />);
+    const current = () =>
+      screen.getAllByRole('listitem').filter((row) => row.getAttribute('aria-current') === 'true');
+    expect(current()).toHaveLength(1);
+    expect(current()[0]).toHaveTextContent('Pair (your hand)');
+    expect(current()[0]).toHaveClass('hand-rankings__row--current');
+
+    rerender(<HandRankingsPanel onClose={() => {}} current={null} />);
+    expect(current()).toHaveLength(0);
+  });
+
   it('shows every hand with its example cards', () => {
     render(<HandRankingsPanel onClose={() => {}} />);
     const panel = screen.getByRole('region', { name: 'Hand rankings' });
