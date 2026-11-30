@@ -33,6 +33,13 @@ export const gameApi = {
    */
   setAutoDeal: (id, playerId, autoDeal) =>
     game(`${table(id)}/auto-deal`, { method: 'POST', body: { playerId, autoDeal } }),
+
+  /**
+   * Any seated player, for themselves: show (true) or hide (false) their cards if they lose at
+   * showdown. A winner always shows. 403 if not seated.
+   */
+  setShowCards: (id, playerId, show) =>
+    game(`${table(id)}/show-cards`, { method: 'POST', body: { playerId, show } }),
   /** Only the creator: remove a player, who cannot join again until let back in. */
   kick: (id, playerId, targetId) =>
     game(`${table(id)}/kick`, { method: 'POST', body: { playerId, targetId } }),

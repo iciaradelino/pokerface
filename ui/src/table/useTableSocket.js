@@ -18,7 +18,7 @@ export const FINAL_CLOSE_CODES = new Set([4400, 4403, 4404]);
  *   closeCode   when "closed": 4400, 4403 or 4404 (see FINAL_CLOSE_CODES)
  * If the socket drops it reconnects after 1, 2, 4 then every 8 seconds; the server sends the
  * full state again on connect, so nothing is lost. It stops for good on a FINAL_CLOSE_CODES
- * close.
+ * close. When the page closes it sends "bye", so the server frees the seat within seconds.
  * Video uses the admitted socket list, which the server sends before relaying signals.
  * onVideo(listener) reports roster changes and incoming signals in wire order.
  */
@@ -105,9 +105,17 @@ export function useTableSocket(code, playerId) {
       };
     }
 
+    // The page is going away (tab closed, or a reload): say so, and the server frees the seat
+    // after a few seconds, as if Leave had been pressed. A reload reconnects before then.
+    function sayBye() {
+      if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'bye' }));
+    }
+    window.addEventListener('pagehide', sayBye);
+
     connect();
     return () => {
       closed = true;
+      window.removeEventListener('pagehide', sayBye);
       clearTimeout(retryTimer);
       socket?.close();
       socketRef.current = null;
