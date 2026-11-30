@@ -10,6 +10,7 @@ export {
   sitDown,
   standUp,
   setShowCards,
+  rebuy,
   startNextHand,
   act,
   actOnTimeout,

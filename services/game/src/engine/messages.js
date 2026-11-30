@@ -150,14 +150,19 @@ function publicResult(result) {
  * except the ones revealed at showdown (in `result.revealed`).
  *
  * @param {object} table engine table
- * @param {{ timerEndsAt?: string | null, paused?: boolean, autoNext?: boolean, host?: string }}
- *   [options] current turn deadline (ISO time), whether the game service has paused dealing new
- *   hands, whether the next hand is dealt by itself (false: someone has to ask for it), and the
- *   playerId of the table's host, who can start, pause and delete it (left out if not given)
+ * @param {object} [options]
+ * @param {string | null} [options.timerEndsAt] current turn deadline (ISO time)
+ * @param {boolean} [options.paused] whether the game service has paused dealing new hands
+ * @param {boolean} [options.autoNext] whether the next hand is dealt by itself (false: someone
+ *   has to ask for it)
+ * @param {string | null} [options.host] playerId of the table's host, who can start, pause and
+ *   delete it (left out if not given)
+ * @param {Record<string, string>} [options.rebuyAt] for each player with no chips left, the ISO
+ *   time from which they can ask for more
  */
 export function publicState(
   table,
-  { timerEndsAt = null, paused = false, autoNext = true, host = null } = {},
+  { timerEndsAt = null, paused = false, autoNext = true, host = null, rebuyAt = {} } = {},
 ) {
   const hand = table.hand;
   const live = isHandInProgress(table);
@@ -200,6 +205,9 @@ export function publicState(
           lastAction: moves.get(seat.id) ?? null,
           // Left mid-hand: folded, and the seat is freed when the hand ends.
           leaving: seat.leaving === true,
+          // No chips left: from this time on they can ask for more (POST /tables/:id/rebuy).
+          // Left out for everyone else.
+          ...(rebuyAt[seat.id] && { rebuyAt: rebuyAt[seat.id] }),
         },
       ];
     }),

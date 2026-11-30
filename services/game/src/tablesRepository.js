@@ -147,6 +147,34 @@ export function createTablesRepository(pool) {
       });
     },
 
+    // Gives `chips` to a seated player who has none left. The table row is locked, like in
+    // joinTable, so the chip limit per table holds. Returns { status: 'ok' | 'has_chips' |
+    // 'chip_limit' | 'not_seated' }.
+    async rebuy(id, playerId, chips) {
+      return inTransaction(pool, async (transaction) => {
+        await transaction
+          .request()
+          .input('id', sql.Char(6), id)
+          .query('SELECT id FROM dbo.tables WITH (UPDLOCK, HOLDLOCK) WHERE id = @id');
+        const seats = await transaction
+          .request()
+          .input('id', sql.Char(6), id)
+          .query('SELECT player_id, stack FROM dbo.seats WHERE table_id = @id');
+        const mine = seats.recordset.find((seat) => seat.player_id.toLowerCase() === playerId);
+        if (!mine) return { status: 'not_seated' };
+        if (mine.stack > 0) return { status: 'has_chips' };
+        const total = seats.recordset.reduce((sum, seat) => sum + seat.stack, 0);
+        if (total + chips > MAX_CHIPS_PER_TABLE) return { status: 'chip_limit' };
+        await transaction
+          .request()
+          .input('id', sql.Char(6), id)
+          .input('playerId', sql.UniqueIdentifier, playerId)
+          .input('chips', sql.Int, chips).query(`UPDATE dbo.seats SET stack = @chips
+                  WHERE table_id = @id AND player_id = @playerId AND stack = 0`);
+        return { status: 'ok' };
+      });
+    },
+
     /** Number of the last finished hand at this table, or 0 if none has been played. */
     async getLastHandNumber(id) {
       const result = await pool

@@ -7,6 +7,7 @@ import {
   playerToAct,
   privateState,
   publicState,
+  rebuy,
   sitDown,
   standUp,
   startNextHand,
@@ -15,6 +16,8 @@ import {
 } from './engine/index.js';
 import { restoreEngineTable } from './engineRestore.js';
 
+export const REBUY_WAIT_MS = 120_000; // A player with no chips left waits this long for more
+export const REBUY_CHIPS = 500;
 export const HAND_PAUSE_MS = 5000;
 export const SAVE_RETRY_MS = 3000;
 export const TURN_MS = 120_000; // For tables saved without their own turn time.
@@ -31,6 +34,9 @@ export const TURN_MS = 120_000; // For tables saved without their own turn time.
  * players. When the host leaves, the next player seated after them, in seat order, becomes the
  * host at once, so the table never ends up without one.
  *
+ * A player left with no chips stays seated and can ask for REBUY_CHIPS more once `rebuyWaitMs`
+ * has passed (the wait starts again after a restart, like a hand in progress).
+ *
  * Statuses returned to the routes:
  *   join:   'joined' | 'already_seated' | 'full' | 'chip_limit' | 'not_found'   (+ seatIndex)
  *   leave:  'left' | 'leaving' (at the end of the current hand) | 'not_seated' | 'not_found'
@@ -38,6 +44,8 @@ export const TURN_MS = 120_000; // For tables saved without their own turn time.
  *   remove: 'deleted' | 'hand_in_progress' | 'results_pending' | 'not_found'
  *   act:    'ok' (+ state, private) | 'not_found'; a rule violation throws the engine's EngineError
  *   showCards: 'ok' | 'not_seated' | 'not_found'
+ *   rebuy:  'ok' (+ chips) | 'too_soon' (+ rebuyAt) | 'has_chips' | 'chip_limit' | 'not_seated'
+ *           | 'not_found'
  *
  * Each player has the table's turn time (`turnSeconds`, chosen when it was created) to act. When
  * the time runs out the engine checks for them if it can, otherwise folds them, so a player who
@@ -54,6 +62,7 @@ export function createLiveTables({
   onRemove = () => {},
   onHandSaved = () => {},
   logger = console.log,
+  rebuyWaitMs = REBUY_WAIT_MS,
 }) {
   const live = new Map(); // table id -> entry
   const queues = new Map(); // table id -> tail of its queue
@@ -87,6 +96,7 @@ export function createLiveTables({
       autoNext: true, // not stored: a restart goes back to dealing by itself
       game: restoreEngineTable(stored, lastHandNumber),
       savedHandNumber: lastHandNumber,
+      rebuyAt: new Map(), // playerId -> when a player with no chips can ask for more (ms)
       pendingHandId: null,
       nextHandTimer: null,
       retryTimer: null,
@@ -94,6 +104,7 @@ export function createLiveTables({
       turn: null, // { handNumber, phase, playerId, endsAt, timer } for the player whose turn it is
     };
     live.set(id, entry);
+    trackRebuys(entry);
     scheduleNextHand(entry);
     return entry;
   }
@@ -161,6 +172,20 @@ export function createLiveTables({
     await afterChange(entry);
   }
 
+  // Starts the wait for each player who has just run out of chips, and forgets the players who
+  // got chips again or left.
+  function trackRebuys(entry) {
+    const broke = new Set();
+    for (const seat of entry.game.seats) {
+      if (seat === null || seat.leaving || seat.stack > 0) continue;
+      broke.add(seat.id);
+      if (!entry.rebuyAt.has(seat.id)) entry.rebuyAt.set(seat.id, Date.now() + rebuyWaitMs);
+    }
+    for (const playerId of entry.rebuyAt.keys()) {
+      if (!broke.has(playerId)) entry.rebuyAt.delete(playerId);
+    }
+  }
+
   // What the players see: the "state" message for everyone and the "private" one for a player.
   const timerEndsAt = (entry) => entry.turn?.endsAt ?? null;
   const stateOptions = (entry) => ({
@@ -168,6 +193,9 @@ export function createLiveTables({
     paused: entry.paused,
     autoNext: entry.autoNext,
     host: entry.host,
+    rebuyAt: Object.fromEntries(
+      [...entry.rebuyAt].map(([playerId, at]) => [playerId, new Date(at).toISOString()]),
+    ),
   });
   const stateOf = (entry) => publicState(entry.game, stateOptions(entry));
 
@@ -175,6 +203,7 @@ export function createLiveTables({
   // hand that just ended, or schedules the next one.
   async function afterChange(entry) {
     updateTurnTimer(entry);
+    trackRebuys(entry);
     onChange(entry.id, entry.game, stateOptions(entry));
     if (unsaved(entry)) await saveHand(entry);
     else scheduleNextHand(entry);
@@ -334,6 +363,30 @@ export function createLiveTables({
         entry.game = setShowCards(entry.game, playerId, show);
         await afterChange(entry);
         return { status: 'ok' };
+      }),
+
+    /**
+     * A seated player with no chips left gets REBUY_CHIPS, once `rebuyWaitMs` has passed since
+     * they ran out. They are dealt in from the next hand.
+     */
+    rebuy: (id, playerId) =>
+      run(id, async () => {
+        const entry = await load(id);
+        if (!entry) return { status: 'not_found' };
+        const seat = entry.game.seats.find((s) => s?.id === playerId);
+        if (!seat || seat.leaving) return { status: 'not_seated' };
+        if (seat.stack > 0) return { status: 'has_chips' };
+        const at = entry.rebuyAt.get(playerId);
+        // Until the hand they lost is saved, the database still has their old stack.
+        if (Date.now() < at || unsaved(entry)) {
+          return { status: 'too_soon', rebuyAt: new Date(at).toISOString() };
+        }
+        const result = await tables.rebuy(id, playerId, REBUY_CHIPS);
+        if (result.status !== 'ok') return result;
+        entry.game = rebuy(entry.game, playerId, REBUY_CHIPS);
+        log('player_rebought', { tableId: id });
+        await afterChange(entry);
+        return { status: 'ok', chips: REBUY_CHIPS };
       }),
 
     /** Pausing lets the current hand finish but starts no new one until the table is resumed. */

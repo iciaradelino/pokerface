@@ -187,6 +187,27 @@ export function setShowCards(previous, playerId, show) {
   return table;
 }
 
+/**
+ * Gives chips to a seated player who has none left, so they are dealt in again from the next
+ * hand. Who may get chips back, how many and when is up to the game service.
+ */
+export function rebuy(previous, playerId, chips) {
+  const seat = seatIndexOf(previous, playerId);
+  if (seat < 0) throw new EngineError(ErrorCode.UNKNOWN_PLAYER, 'This player is not at the table');
+  if (!isPositiveInt(chips)) {
+    throw new EngineError(ErrorCode.INVALID_AMOUNT, 'Chips must be a whole positive number');
+  }
+  if (previous.seats[seat].stack > 0 || previous.seats[seat].leaving) {
+    throw new EngineError(
+      ErrorCode.ILLEGAL_ACTION,
+      'Only a player with no chips left can get more',
+    );
+  }
+  const table = structuredClone(previous);
+  table.seats[seat].stack = chips;
+  return table;
+}
+
 function requireHand(table) {
   if (!isHandInProgress(table)) {
     throw new EngineError(ErrorCode.NO_HAND, 'No hand is being played at this table');
