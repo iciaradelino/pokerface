@@ -379,7 +379,7 @@ describe('WaitingRoomPage video', () => {
     expect(stream.getVideoTracks()[0].enabled).toBe(true);
   });
 
-  it('turns the camera off when moving on to the table', async () => {
+  it('releases the waiting room camera and microphone when the game starts', async () => {
     const stream = withCamera();
     mockServices({
       'POST /tables/K7QX2M/join': () => json(200, { table: makeTable({ seats: twoSeats }) }),
@@ -387,8 +387,9 @@ describe('WaitingRoomPage video', () => {
     });
     renderRoom();
     await screen.findByLabelText('Your camera');
+    expect(stream.getTracks().every((track) => !track.stopped)).toBe(true);
     fireEvent.click(startButton());
     expect(await screen.findByRole('heading', { name: 'Game started' })).toBeInTheDocument();
-    expect(stream.getTracks().every((track) => track.stopped)).toBe(true);
+    await waitFor(() => expect(stream.getTracks().every((track) => track.stopped)).toBe(true));
   });
 });
