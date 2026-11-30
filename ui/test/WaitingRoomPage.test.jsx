@@ -378,3 +378,97 @@ describe('WaitingRoomPage video', () => {
     expect(stream.getTracks().every((track) => track.stopped)).toBe(true);
   });
 });
+
+describe('removing players', () => {
+  const twoSeats = [{ seatIndex: 0, playerId: ME, name: 'Alex', stack: 1000 }, sofiaSeat(1)];
+  const bodyOf = (fetch, path) =>
+    fetch.mock.calls
+      .filter(([url]) => new URL(url).pathname === path)
+      .map(([, init]) => JSON.parse(init.body));
+
+  it('lets the host remove a player and let them back in', async () => {
+    const withSofia = makeTable({ seats: twoSeats });
+    const withoutSofia = {
+      ...makeTable({ seats: [twoSeats[0]] }),
+      kicked: [{ playerId: SOFIA, name: 'Sofía' }],
+    };
+    const fetch = mockServices({
+      'POST /tables/K7QX2M/join': () => json(200, { table: withSofia }),
+      'POST /tables/K7QX2M/kick': () => json(200, { leftNow: true, table: withoutSofia }),
+      'POST /tables/K7QX2M/readmit': () => json(200, { ...withoutSofia, kicked: [] }),
+    });
+    renderRoom();
+    await seatList();
+
+    // No button to remove myself.
+    expect(screen.queryByRole('button', { name: 'Remove Alex' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Sofía' }));
+    expect(await screen.findByRole('heading', { name: 'Removed players' })).toBeInTheDocument();
+    expect(bodyOf(fetch, '/tables/K7QX2M/kick')).toEqual([{ playerId: ME, targetId: SOFIA }]);
+    expect(screen.queryByRole('button', { name: 'Remove Sofía' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Let Sofía back in' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('heading', { name: 'Removed players' })).toBeNull(),
+    );
+    expect(bodyOf(fetch, '/tables/K7QX2M/readmit')).toEqual([{ playerId: ME, targetId: SOFIA }]);
+  });
+
+  it('gives no remove buttons to players who are not the host', async () => {
+    mockServices({
+      'POST /tables/K7QX2M/join': () =>
+        json(200, { table: makeTable({ createdBy: SOFIA, seats: twoSeats }) }),
+    });
+    renderRoom();
+    await seatList();
+    expect(screen.queryByRole('button', { name: /^Remove / })).toBeNull();
+  });
+
+  it('says why when a player cannot be removed', async () => {
+    mockServices({
+      'POST /tables/K7QX2M/join': () => json(200, { table: makeTable({ seats: twoSeats }) }),
+      'POST /tables/K7QX2M/kick': () =>
+        json(404, { code: 'NOT_SEATED', message: 'That player is not at this table' }),
+    });
+    renderRoom();
+    await seatList();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Sofía' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('That player is not at this table');
+  });
+
+  it('tells a removed player why they cannot join', async () => {
+    mockServices({
+      'POST /tables/K7QX2M/join': () =>
+        json(403, {
+          code: 'KICKED',
+          message: 'The host removed you from this table. Ask them to let you back in',
+        }),
+    });
+    renderRoom();
+    expect(
+      await screen.findByRole('heading', { name: 'The host removed you from this table' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+
+  it('tells a player who is removed while waiting', async () => {
+    const table = makeTable({ createdBy: SOFIA, seats: twoSeats });
+    let removed = false;
+    mockServices({
+      'POST /tables/K7QX2M/join': () => json(200, { table }),
+      'GET /tables/K7QX2M': () =>
+        json(
+          200,
+          removed
+            ? { ...table, seats: [sofiaSeat(1)], kicked: [{ playerId: ME, name: 'Alex' }] }
+            : table,
+        ),
+    });
+    renderRoom('/tables/K7QX2M', 20);
+    await seatList();
+    removed = true;
+    expect(
+      await screen.findByRole('heading', { name: 'The host removed you from this table' }),
+    ).toBeInTheDocument();
+  });
+});
