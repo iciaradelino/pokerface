@@ -197,6 +197,50 @@ describe('WaitingRoomPage', () => {
     expect(screen.queryByRole('button', { name: 'Start game' })).toBeNull();
   });
 
+  it('gives up my seat when I go back to the main menu', async () => {
+    const fetch = mockServices({
+      'POST /tables/K7QX2M/leave': () => json(200, { leftNow: true }),
+    });
+    renderRoom();
+    await seatList();
+
+    fireEvent.click(screen.getByRole('link', { name: 'Main menu' }));
+    expect(await screen.findByRole('heading', { name: 'Main menu' })).toBeInTheDocument();
+    const call = fetch.mock.calls.find(([url]) => url.endsWith('/tables/K7QX2M/leave'));
+    expect(JSON.parse(call[1].body)).toEqual({ playerId: ME });
+  });
+
+  it('still goes to the main menu when the seat cannot be given up', async () => {
+    mockServices(); // no leave route: the request fails
+    renderRoom();
+    await seatList();
+
+    fireEvent.click(screen.getByRole('link', { name: 'Main menu' }));
+    expect(await screen.findByRole('heading', { name: 'Main menu' })).toBeInTheDocument();
+  });
+
+  it('gives me the Start game button when the host leaves and I become the host', async () => {
+    const table = makeTable({
+      createdBy: SOFIA,
+      seats: [sofiaSeat(0), { seatIndex: 1, playerId: ME, name: 'Alex', stack: 1000 }],
+    });
+    mockServices({ 'POST /tables/K7QX2M/join': () => json(200, { table }) });
+    renderRoom();
+    await seatList();
+    expect(screen.queryByRole('button', { name: 'Start game' })).toBeNull();
+
+    // Sofía left: the server passes the host to me and says so in the live state.
+    FakeSocket.latest.open();
+    FakeSocket.latest.push({
+      type: 'state',
+      paused: true,
+      host: ME,
+      stage: 'waiting',
+      seats: [{ seat: 1, playerId: ME, name: 'Alex', stack: 1000, status: 'waiting' }],
+    });
+    expect(await screen.findByRole('button', { name: 'Start game' })).toBeInTheDocument();
+  });
+
   it('refreshes the seats while waiting', async () => {
     mockServices({
       'GET /tables/K7QX2M': () =>

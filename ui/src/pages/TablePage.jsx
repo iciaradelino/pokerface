@@ -208,7 +208,8 @@ export function TablePage() {
       : 'No hand yet';
 
   const inHand = !['waiting', 'complete'].includes(stage);
-  const isHost = table?.createdBy === playerId;
+  // The live state follows the host role when the host leaves; the table only has the creator.
+  const isHost = (live?.host ?? table?.createdBy) === playerId;
   const outOfPlayers = live && !inHand && live.seats.filter((seat) => seat.stack > 0).length < 2;
 
   async function returnToRoom() {

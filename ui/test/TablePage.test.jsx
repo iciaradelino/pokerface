@@ -533,6 +533,15 @@ describe('TablePage', () => {
     expect(await screen.findByRole('heading', { name: 'Main menu' })).toBeInTheDocument();
   });
 
+  it('gives me the host controls when the host leaves and I become the host', async () => {
+    mockServices({ 'GET /tables/K7QX2M': () => json(200, { ...TABLE, createdBy: SOFIA }) });
+    const socket = await renderLive();
+    expect(screen.queryByRole('button', { name: 'Auto deal' })).toBeNull();
+
+    socket.push(stateMessage({ host: ME }));
+    expect(button('Auto deal')).toBeInTheDocument();
+  });
+
   it('shows the seat of someone who left mid-hand as empty', async () => {
     mockServices();
     const seats = stateMessage().seats.map((seat) =>
