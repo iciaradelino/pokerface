@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { ProfilePage, signedChips } from '../src/pages/ProfilePage.jsx';
 import { TopBar } from '../src/components/TopBar.jsx';
@@ -289,7 +289,7 @@ describe('TopBar menu', () => {
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
   });
 
-  it('switches to another player used on this device', () => {
+  it('switches to another player used on this device', async () => {
     savePlayerId(ME);
     rememberPlayer({ id: ME, name: 'Alex', avatar: '#B8F23A' });
     rememberPlayer({
@@ -303,18 +303,18 @@ describe('TopBar menu', () => {
     // The player I am is not offered, the others are
     expect(within(menu).queryByRole('button', { name: 'Alex' })).toBeNull();
     fireEvent.click(within(menu).getByRole('button', { name: 'Sofía' }));
+    await waitFor(() => expect(fresh).toHaveBeenCalledWith('/menu'));
     expect(getPlayerId()).toBe('bbbbbbbb-0000-4000-8000-000000000002');
-    expect(fresh).toHaveBeenCalledWith('/menu');
   });
 
-  it('starts a new player without losing the one I leave', () => {
+  it('starts a new player without losing the one I leave', async () => {
     savePlayerId(ME);
     rememberPlayer({ id: ME, name: 'Alex', avatar: '#B8F23A' });
     renderBar();
     fireEvent.click(avatar());
     fireEvent.click(screen.getByRole('button', { name: 'New player…' }));
+    await waitFor(() => expect(fresh).toHaveBeenCalledWith('/'));
     expect(getPlayerId()).toBeNull();
-    expect(fresh).toHaveBeenCalledWith('/');
     expect(getKnownPlayers().map((p) => p.id)).toEqual([ME]); // still there to come back to
   });
 
