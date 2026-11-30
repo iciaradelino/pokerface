@@ -307,6 +307,68 @@ describe('TopBar menu', () => {
     expect(getPlayerId()).toBe('bbbbbbbb-0000-4000-8000-000000000002');
   });
 
+  describe('deleting a player from the list', () => {
+    const SOFIA = 'bbbbbbbb-0000-4000-8000-000000000002';
+    function open() {
+      savePlayerId(ME);
+      rememberPlayer({ id: ME, name: 'Alex', avatar: '#B8F23A' });
+      rememberPlayer({ id: SOFIA, name: 'Sofía', avatar: '#8FB3FF' });
+      renderBar();
+      fireEvent.click(avatar());
+    }
+    const askFor = () => fireEvent.click(screen.getByRole('button', { name: 'Delete Sofía' }));
+
+    it('asks first, and keeps the player when I cancel', () => {
+      const fetch = mockServices();
+      open();
+      askFor();
+      expect(screen.getByText('Delete Sofía? This cannot be undone.')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.getByRole('button', { name: 'Sofía' })).toBeInTheDocument();
+      expect(fetch.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
+      expect(getKnownPlayers().map((p) => p.id)).toContain(SOFIA);
+    });
+
+    it('deletes the player on the server and takes them off the list', async () => {
+      const fetch = mockServices({
+        [`DELETE /players/${SOFIA}`]: () => new Response(null, { status: 204 }),
+      });
+      open();
+      askFor();
+      fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Sofía' })).toBeNull());
+      expect(
+        fetch.mock.calls.some(([url, init]) => url.endsWith(SOFIA) && init?.method === 'DELETE'),
+      ).toBe(true);
+      expect(getKnownPlayers().map((p) => p.id)).toEqual([ME]);
+      expect(getPlayerId()).toBe(ME); // I stay who I am
+      expect(fresh).not.toHaveBeenCalled();
+    });
+
+    it('takes a player the server no longer has off the list', async () => {
+      mockServices({
+        [`DELETE /players/${SOFIA}`]: () =>
+          json(404, { code: 'NOT_FOUND', message: 'Player not found' }),
+      });
+      open();
+      askFor();
+      fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Sofía' })).toBeNull());
+      expect(getKnownPlayers().map((p) => p.id)).toEqual([ME]);
+    });
+
+    it('keeps the player and says so when the service is down', async () => {
+      mockServices(); // no delete route: the request fails
+      open();
+      askFor();
+      fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('was not deleted');
+      expect(getKnownPlayers().map((p) => p.id)).toContain(SOFIA);
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.getByRole('button', { name: 'Sofía' })).toBeInTheDocument();
+    });
+  });
+
   it('starts a new player without losing the one I leave', async () => {
     savePlayerId(ME);
     rememberPlayer({ id: ME, name: 'Alex', avatar: '#B8F23A' });
