@@ -334,6 +334,42 @@ describe('TablePage', () => {
     expect(fetch.mock.calls.some(([url]) => url.endsWith('/leaderboard'))).toBe(false);
   });
 
+  it('lets me claim 500 table chips after the server countdown', async () => {
+    let reply = json(409, { code: 'TOO_SOON', message: 'You can get chips again a little later' });
+    const fetch = mockServices({ 'POST /tables/K7QX2M/rebuy': () => reply });
+    const socket = await renderLive();
+    vi.useFakeTimers();
+    const seats = stateMessage().seats;
+    const rebuyAt = new Date(Date.now() + 120_000).toISOString();
+    const finished = stateMessage({ stage: 'complete', currentPlayer: null });
+    socket.push({ ...finished, seats: [seats[0], { ...seats[1], stack: 0, rebuyAt }] });
+    expect(screen.queryByRole('region', { name: 'Get more table chips' })).not.toBeInTheDocument();
+
+    socket.push({
+      ...finished,
+      seats: [{ ...seats[0], stack: 0, status: 'out', rebuyAt }, seats[1]],
+    });
+    expect(screen.getByRole('timer')).toHaveTextContent('Get 500 chips in 2:00');
+    expect(screen.queryByRole('button', { name: 'Get 500 chips' })).not.toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(119_000));
+    expect(screen.getByRole('timer')).toHaveTextContent('0:01');
+    act(() => vi.advanceTimersByTime(1000));
+
+    fireEvent.click(button('Get 500 chips'));
+    expect(button('Getting chips…')).toBeDisabled();
+    await act(async () => {});
+    expect(screen.getByRole('alert')).toHaveTextContent('You can get chips again a little later');
+    const request = fetch.mock.calls.find(([url]) => url.endsWith('/tables/K7QX2M/rebuy'));
+    expect(request[1].method).toBe('POST');
+    expect(JSON.parse(request[1].body)).toEqual({ playerId: ME });
+
+    reply = json(200, { stack: 500 });
+    await act(async () => fireEvent.click(button('Get 500 chips')));
+    expect(screen.queryByRole('button', { name: 'Get 500 chips' })).not.toBeInTheDocument();
+    socket.push({ ...finished, seats: [{ ...seats[0], stack: 500 }, seats[1]] });
+    expect(screen.getByLabelText('You, 500 chips')).toBeInTheDocument();
+  });
+
   it.each([true, false])(
     'returns to the same waiting room after the host pauses (host: %s)',
     async (host) => {

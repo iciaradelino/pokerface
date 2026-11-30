@@ -50,6 +50,7 @@ export const gameApi = {
   /** Any seated player: deal the next hand now. 409 while a hand is being played. */
   nextHand: (id, playerId) =>
     game(`${table(id)}/next-hand`, { method: 'POST', body: { playerId } }),
+  rebuy: (id, playerId) => game(`${table(id)}/rebuy`, { method: 'POST', body: { playerId } }),
   /** Only the player who created the table may delete it. */
   deleteTable: (id, playerId) =>
     game(`${table(id)}?playerId=${encodeURIComponent(playerId)}`, { method: 'DELETE' }),
