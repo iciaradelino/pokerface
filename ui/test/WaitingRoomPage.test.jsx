@@ -2,9 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { WaitingRoomPage } from '../src/pages/WaitingRoomPage.jsx';
-import { clearPlayerId, getPlayerId, savePlayerId } from '../src/player.js';
+import { clearPlayerId, getPlayerId, rememberPlayer, savePlayerId } from '../src/player.js';
 import { FakeSocket } from './fakeSocket.js';
 import { FakePeerConnection, fakeStream } from './fakePeerConnection.js';
+
+// A full page reload cannot run in the tests: check where it would go instead
+const fresh = vi.hoisted(() => vi.fn());
+vi.mock('../src/player.js', async (importOriginal) => ({
+  ...(await importOriginal()),
+  openFresh: fresh,
+}));
 
 const ME = 'aaaaaaaa-0000-4000-8000-000000000001';
 const SOFIA = 'bbbbbbbb-0000-4000-8000-000000000002';
@@ -209,6 +216,63 @@ describe('WaitingRoomPage', () => {
     expect(await screen.findByRole('heading', { name: 'Main menu' })).toBeInTheDocument();
     const call = fetch.mock.calls.find(([url]) => url.endsWith('/tables/K7QX2M/leave'));
     expect(JSON.parse(call[1].body)).toEqual({ playerId: ME });
+  });
+
+  describe('switching player from the avatar menu', () => {
+    const openMenu = () => fireEvent.click(screen.getByRole('button', { name: 'Alex: open menu' }));
+
+    beforeEach(() => {
+      rememberPlayer({ id: ME, name: 'Alex', avatar: '#FF5FA2' });
+      rememberPlayer({ id: SOFIA, name: 'Sofía', avatar: '#8FB3FF' });
+    });
+    afterEach(() => {
+      localStorage.clear();
+      fresh.mockClear();
+    });
+
+    it('gives up my seat first, as the player I am, then switches', async () => {
+      const left = [];
+      mockServices({
+        'POST /tables/K7QX2M/leave': () => {
+          left.push(getPlayerId()); // who this device is when the seat is given up
+          return json(200, { leftNow: true });
+        },
+      });
+      renderRoom();
+      await seatList();
+
+      openMenu();
+      fireEvent.click(screen.getByRole('button', { name: 'Sofía' }));
+      await waitFor(() => expect(fresh).toHaveBeenCalledWith('/menu'));
+      expect(left).toEqual([ME]);
+      expect(getPlayerId()).toBe(SOFIA);
+    });
+
+    it('gives up my seat before starting a new player', async () => {
+      const fetch = mockServices({
+        'POST /tables/K7QX2M/leave': () => json(200, { leftNow: true }),
+      });
+      renderRoom();
+      await seatList();
+
+      openMenu();
+      fireEvent.click(screen.getByRole('button', { name: 'New player…' }));
+      await waitFor(() => expect(fresh).toHaveBeenCalledWith('/'));
+      const call = fetch.mock.calls.find(([url]) => url.endsWith('/tables/K7QX2M/leave'));
+      expect(JSON.parse(call[1].body)).toEqual({ playerId: ME });
+      expect(getPlayerId()).toBeNull();
+    });
+
+    it('still switches when the seat cannot be given up', async () => {
+      mockServices(); // no leave route: the request fails
+      renderRoom();
+      await seatList();
+
+      openMenu();
+      fireEvent.click(screen.getByRole('button', { name: 'Sofía' }));
+      await waitFor(() => expect(fresh).toHaveBeenCalledWith('/menu'));
+      expect(getPlayerId()).toBe(SOFIA);
+    });
   });
 
   it('still goes to the main menu when the seat cannot be given up', async () => {

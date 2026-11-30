@@ -82,16 +82,20 @@ export function WaitingRoomPage({ pollMs = POLL_MS }) {
     return () => clearInterval(timer);
   }, [status, code, pollMs, playerId]);
 
-  // Main menu gives up your seat (and the host role) first, like Leave table at the table. If
-  // that fails, the disconnect timeout frees the seat anyway.
-  async function leaveRoom() {
-    if (status === 'seated') {
-      try {
-        await gameApi.leave(code, playerId);
-      } catch {
-        /* the disconnect timeout frees the seat */
-      }
+  // Gives up your seat (and the host role) first, like Leave table at the table. If that fails,
+  // the disconnect timeout frees the seat anyway.
+  async function leaveSeat() {
+    if (status !== 'seated') return;
+    try {
+      await gameApi.leave(code, playerId);
+    } catch {
+      /* the disconnect timeout frees the seat */
     }
+  }
+
+  // Main menu leaves the seat; so does switching to another player from the avatar menu.
+  async function leaveRoom() {
+    await leaveSeat();
     navigate('/menu');
   }
 
@@ -102,7 +106,7 @@ export function WaitingRoomPage({ pollMs = POLL_MS }) {
 
   return (
     <div className="waiting">
-      <TopBar player={player} showMainMenu onMainMenu={leaveRoom} />
+      <TopBar player={player} showMainMenu onMainMenu={leaveRoom} onLeaveSeat={leaveSeat} />
       <main className="waiting__main">
         {status === 'seated' ? (
           <Room

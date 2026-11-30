@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { ApiError } from './api/http.js';
 import { playersApi } from './api/playersApi.js';
-import { clearPlayerId, getPlayerId } from './player.js';
+import { clearPlayerId, forgetPlayer, getPlayerId, rememberPlayer } from './player.js';
 
 /** True when a service says the saved player no longer exists. */
 export const isPlayerGone = (err) =>
@@ -24,9 +24,11 @@ export function usePlayer() {
   const [unavailable, setUnavailable] = useState(false);
 
   const startOver = useCallback(() => {
+    // The server no longer has this player, so the menu should not offer it either
+    if (playerId) forgetPlayer(playerId);
     clearPlayerId();
     navigate('/', { replace: true });
-  }, [navigate]);
+  }, [navigate, playerId]);
 
   useEffect(() => {
     let active = true;
@@ -42,6 +44,11 @@ export function usePlayer() {
       active = false;
     };
   }, [playerId, startOver]);
+
+  // Remember who plays here (and their latest name), for "Switch player" in the menu
+  useEffect(() => {
+    if (player) rememberPlayer(player);
+  }, [player]);
 
   return { playerId, player, setPlayer, unavailable, startOver };
 }
