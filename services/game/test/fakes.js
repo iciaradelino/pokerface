@@ -107,6 +107,16 @@ export function fakeTablesRepository({ newTablesPaused = false } = {}) {
       table.seats = table.seats.filter((seat) => seat.playerId !== playerId);
       return table.seats.length < before;
     },
+    async rebuy(id, playerId, chips) {
+      const table = rows.get(id);
+      const mine = table.seats.find((seat) => seat.playerId === playerId);
+      if (!mine) return { status: 'not_seated' };
+      if (mine.stack > 0) return { status: 'has_chips' };
+      const total = table.seats.reduce((sum, seat) => sum + seat.stack, 0);
+      if (total + chips > MAX_CHIPS_PER_TABLE) return { status: 'chip_limit' };
+      mine.stack = chips;
+      return { status: 'ok' };
+    },
     async setHost(id, playerId) {
       rows.get(id).createdBy = playerId;
     },

@@ -285,6 +285,42 @@ export function createApp({
     ),
   );
 
+  // POST /tables/:id/rebuy { playerId }. A seated player with no chips left gets more, once the
+  // wait since they ran out has passed (`rebuyAt` on their seat in the state message).
+  app.post(
+    '/tables/:id/rebuy',
+    withTableId(
+      route(async (request, response) => {
+        const { value, error } = validateJoinInput(request.body);
+        if (error) return sendError(response, 400, 'INVALID_INPUT', error);
+        const result = await live.rebuy(request.tableId, value.playerId);
+        switch (result.status) {
+          case 'ok':
+            return response.json({ stack: result.chips });
+          case 'not_found':
+            return sendError(response, 404, 'NOT_FOUND', 'Table not found');
+          case 'not_seated':
+            return sendError(response, 403, 'NOT_SEATED', 'You are not at this table');
+          case 'has_chips':
+            return sendError(response, 409, 'HAS_CHIPS', 'You still have chips');
+          case 'too_soon':
+            return response.status(409).json({
+              message: 'You can get chips again a little later',
+              code: 'TOO_SOON',
+              rebuyAt: result.rebuyAt,
+            });
+          default:
+            return sendError(
+              response,
+              409,
+              'TABLE_CHIP_LIMIT',
+              'This table has reached its chip limit',
+            );
+        }
+      }),
+    ),
+  );
+
   // POST /tables/:id/auto-deal { playerId, autoDeal: boolean }. Only the creator. With autoDeal
   // false, the next hand waits until a player asks for it with /next-hand.
   app.post(
