@@ -52,6 +52,7 @@ export function WaitingRoomPage({ pollMs = POLL_MS }) {
         if (!active) return;
         if (isPlayerGone(err)) startOver();
         else if (err instanceof ApiError && err.status === 404) setStatus('notFound');
+        else if (err instanceof ApiError && err.code === 'KICKED') setStatus('kicked');
         else if (err instanceof ApiError && err.status === 409) setStatus('full');
         else setStatus('unavailable');
       });
@@ -66,6 +67,10 @@ export function WaitingRoomPage({ pollMs = POLL_MS }) {
       gameApi
         .getTable(code)
         .then((latest) => {
+          if (latest.kicked?.some((kick) => kick.playerId === playerId)) {
+            setStatus('kicked');
+            return;
+          }
           setTable(latest);
           setStale(false);
         })
@@ -75,7 +80,7 @@ export function WaitingRoomPage({ pollMs = POLL_MS }) {
         });
     }, pollMs);
     return () => clearInterval(timer);
-  }, [status, code, pollMs]);
+  }, [status, code, pollMs, playerId]);
 
   async function startGame() {
     await gameApi.startTable(code, playerId);
@@ -94,6 +99,7 @@ export function WaitingRoomPage({ pollMs = POLL_MS }) {
             player={player}
             stale={stale}
             onStart={startGame}
+            onTable={setTable}
           />
         ) : (
           <Problem
@@ -120,6 +126,10 @@ const PROBLEMS = {
     title: 'This table is full',
     text: 'All seats are taken. Ask the host for another table.',
   },
+  kicked: {
+    title: 'The host removed you from this table',
+    text: 'Ask them to let you back in, then try again.',
+  },
   unavailable: {
     title: 'Tables unavailable',
     text: 'We couldn’t reach the game server. Try again in a moment.',
@@ -133,7 +143,7 @@ function Problem({ status, code, onRetry }) {
       {code && <p className="label">Table {code}</p>}
       <h1>{title}</h1>
       {text && <p className="muted">{text}</p>}
-      {status === 'unavailable' && (
+      {(status === 'unavailable' || status === 'kicked') && (
         <div>
           <Button variant="ink" onClick={onRetry}>
             Try again
@@ -144,9 +154,10 @@ function Problem({ status, code, onRetry }) {
   );
 }
 
-function Room({ code, table, playerId, player, stale, onStart }) {
+function Room({ code, table, playerId, player, stale, onStart, onTable }) {
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState(null);
+  const [kickError, setKickError] = useState(null);
   const [practice, setPractice] = useState('idle');
   const practiceButton = useRef(null);
   const practising = practice === 'active';
@@ -167,6 +178,19 @@ function Room({ code, table, playerId, player, stale, onStart }) {
   const host = occupied.find((seat) => seat.playerId === table.createdBy);
   const isHost = table.createdBy === playerId;
   const hostName = isHost ? 'You' : (host?.name ?? 'The host');
+
+  const removed = table.kicked ?? [];
+
+  // The host removes a player (who cannot join again until let back in), or lets them back in.
+  async function changeSeat(request) {
+    setKickError(null);
+    try {
+      const result = await request();
+      onTable(result.table ?? result);
+    } catch (err) {
+      setKickError(err instanceof ApiError ? err.message : 'Tables unavailable');
+    }
+  }
 
   if ((live?.paused ?? table.paused) === false) {
     return <Navigate to={`/tables/${code}/play`} replace />;
@@ -197,6 +221,12 @@ function Room({ code, table, playerId, player, stale, onStart }) {
         </div>
       </header>
 
+      {kickError && (
+        <div className="banner" role="alert">
+          {kickError}
+        </div>
+      )}
+
       {stale && (
         <div className="banner" role="status">
           Tables unavailable. Seats may be out of date; we keep trying.
@@ -212,6 +242,11 @@ function Room({ code, table, playerId, player, stale, onStart }) {
                 seat={seat}
                 isYou={seat?.playerId === playerId}
                 isHost={seat?.playerId === table.createdBy}
+                onRemove={
+                  isHost && seat && seat.playerId !== playerId
+                    ? () => changeSeat(() => gameApi.kick(code, playerId, seat.playerId))
+                    : undefined
+                }
                 video={video}
                 colour={
                   seat?.playerId === playerId && player ? player.avatar : (seat?.playerId ?? index)
@@ -253,6 +288,27 @@ function Room({ code, table, playerId, player, stale, onStart }) {
                 </div>
               </dl>
             </section>
+
+            {isHost && removed.length > 0 && (
+              <section className="panel waiting__removed" aria-labelledby="waiting-removed">
+                <h2 id="waiting-removed">Removed players</h2>
+                <ul>
+                  {removed.map((kick) => (
+                    <li key={kick.playerId}>
+                      <span>{kick.name}</span>
+                      <Button
+                        aria-label={`Let ${kick.name} back in`}
+                        onClick={() =>
+                          changeSeat(() => gameApi.readmit(code, playerId, kick.playerId))
+                        }
+                      >
+                        Let back in
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
 
             <section className="panel waiting__tutorial" aria-labelledby="waiting-tutorial">
               <h2 id="waiting-tutorial">Gestures</h2>
@@ -352,7 +408,7 @@ function InviteCard({ code }) {
   );
 }
 
-function SeatTile({ seat, isYou, isHost, colour, video }) {
+function SeatTile({ seat, isYou, isHost, colour, video, onRemove }) {
   if (!seat) {
     return (
       <li className="waiting__seat waiting__seat--empty">
@@ -376,6 +432,17 @@ function SeatTile({ seat, isYou, isHost, colour, video }) {
         </svg>
       </VideoTile>
       {isHost && <span className="waiting__badge">Host</span>}
+      {onRemove && (
+        <button
+          type="button"
+          className="waiting__remove"
+          aria-label={`Remove ${seat.name}`}
+          title={`Remove ${seat.name} from the table. You can let them back in later.`}
+          onClick={onRemove}
+        >
+          Remove
+        </button>
+      )}
       <span className="waiting__name">
         {seat.name}
         {isYou && ' (you)'}

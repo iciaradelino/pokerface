@@ -40,6 +40,12 @@ export const gameApi = {
    */
   setShowCards: (id, playerId, show) =>
     game(`${table(id)}/show-cards`, { method: 'POST', body: { playerId, show } }),
+  /** Only the creator: remove a player, who cannot join again until let back in. */
+  kick: (id, playerId, targetId) =>
+    game(`${table(id)}/kick`, { method: 'POST', body: { playerId, targetId } }),
+  /** Only the creator: let a removed player join again. Returns the table. */
+  readmit: (id, playerId, targetId) =>
+    game(`${table(id)}/readmit`, { method: 'POST', body: { playerId, targetId } }),
   /** Any seated player: deal the next hand now. 409 while a hand is being played. */
   nextHand: (id, playerId) =>
     game(`${table(id)}/next-hand`, { method: 'POST', body: { playerId } }),

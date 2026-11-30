@@ -313,3 +313,38 @@
     grid-template-columns: repeat(auto-fit, minmax(100px, 145px));
   }
 }
+
+/* The host removes a player from their tile, and lets removed players back in from the side. */
+.waiting__remove {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-2);
+  padding: 2px var(--space-2);
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--color-name-strip);
+  color: #ffffff;
+  font-size: var(--text-caption);
+  cursor: pointer;
+}
+
+.waiting__remove:hover,
+.waiting__remove:focus-visible {
+  background: var(--color-negative);
+}
+
+.waiting__removed ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.waiting__removed li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
