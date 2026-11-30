@@ -450,6 +450,8 @@ function SeatTile({ seat, isYou, isHost, colour, video, onRemove }) {
         isMe={isYou}
         camera={video.camera}
         state={video.remotes[seat.playerId]?.state}
+        media={video.remotes[seat.playerId]?.media}
+        micOff={isYou && video.hasMic && !video.micOn}
         onRetry={video.retry}
       >
         <svg className="waiting__silhouette" viewBox="0 0 120 90" aria-hidden="true">

@@ -282,3 +282,28 @@ describe('connection state', () => {
     await expect(pc.onnegotiationneeded()).resolves.toBeUndefined();
   });
 });
+
+describe('camera and mic status', () => {
+  it('tells every peer, now and when they arrive, and shows what peers say', () => {
+    const { mesh, sent, onChange } = makeMesh('me');
+    mesh.setPeers({ you: 2 });
+    mesh.setLocalMedia({ camera: false, mic: true });
+    expect(sent.at(-1)).toEqual({ to: 'you', data: { media: { camera: false, mic: true } } });
+
+    mesh.setPeers({ you: 2, third: 3 });
+    expect(sent.at(-1)).toEqual({ to: 'third', data: { media: { camera: false, mic: true } } });
+
+    expect(mesh.remotes().you.media).toBeNull();
+    onChange.mockClear();
+    mesh.handleSignal('you', { media: { camera: true, mic: false } });
+    expect(mesh.remotes().you.media).toEqual({ camera: true, mic: false });
+    expect(onChange).toHaveBeenCalled();
+  });
+
+  it('keeps the status of a peer it has not connected to yet', () => {
+    const { mesh } = makeMesh('me');
+    mesh.handleSignal('you', { media: { camera: false, mic: false } });
+    mesh.setPeers({ you: 2 });
+    expect(mesh.remotes().you.media).toEqual({ camera: false, mic: false });
+  });
+});

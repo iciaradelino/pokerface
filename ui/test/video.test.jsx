@@ -259,9 +259,27 @@ describe('videoNotice', () => {
     expect(videoNotice({ stream: null, state: 'failed' })).toBe('Video unavailable');
     expect(videoNotice({ stream: {}, state: 'connected' })).toBeNull();
   });
+
+  it('says when a camera or mic is off, for me and for the others', () => {
+    const off = { camera: false, mic: true };
+    expect(videoNotice({ stream: {}, state: 'connected', media: off })).toBe('Camera off');
+    expect(videoNotice({ stream: {}, state: 'connected', micOff: true })).toBe('Mic off');
+    expect(videoNotice({ isMe: true, camera: 'off', micOff: true })).toBe('Camera off · Mic off');
+  });
 });
 
 describe('VideoTile', () => {
+  it('hides another player’s picture when their camera is off but keeps their sound', () => {
+    render(
+      <VideoTile stream={fakeStream('t')} state="connected" media={{ camera: false, mic: false }}>
+        <span>silhouette</span>
+      </VideoTile>,
+    );
+    expect(screen.getByLabelText('Player camera')).toHaveClass('video-tile__video--hidden');
+    expect(screen.getByText('silhouette')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Camera off · Mic off');
+  });
+
   it('plays a stream and mutes only my own', () => {
     const { rerender } = render(<VideoTile stream={fakeStream('s')} isMe camera="on" />);
     const mine = screen.getByLabelText('Your camera');

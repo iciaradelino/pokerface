@@ -625,6 +625,8 @@ function SeatSpot({
               isMe={isMe}
               camera={video.camera}
               state={video.remotes[seat.playerId]?.state}
+              media={video.remotes[seat.playerId]?.media}
+              micOff={isMe && video.hasMic && !video.micOn}
               onRetry={video.retry}
             >
               <svg className="seat__silhouette" viewBox="0 0 120 90" aria-hidden="true">

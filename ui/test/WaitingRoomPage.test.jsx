@@ -78,6 +78,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   clearPlayerId();
+  sessionStorage.clear(); // a camera turned off in one test must not stay off in the next
 });
 
 describe('WaitingRoomPage', () => {
@@ -344,7 +345,11 @@ describe('WaitingRoomPage video', () => {
     });
     return stream;
   }
-  const signals = (socket) => socket.sent.filter((message) => message.type === 'signal');
+  // Video negotiation only: camera and mic updates (data.media) travel the same way.
+  const signals = (socket) =>
+    socket.sent.filter((message) => message.type === 'signal' && !message.data.media);
+  const mediaUpdates = (socket) =>
+    socket.sent.filter((message) => message.type === 'signal' && message.data.media);
 
   it('shows my camera in my seat', async () => {
     bothSeated();
@@ -395,6 +400,26 @@ describe('WaitingRoomPage video', () => {
     });
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(signals(socket)).toHaveLength(1);
+  });
+
+  it('shows when another player turns their camera off', async () => {
+    bothSeated();
+    withCamera();
+    renderRoom();
+    await seatList();
+    const socket = FakeSocket.latest;
+    socket.open();
+    socket.push({ type: 'video-peers', peers: { [ME]: 1, [SOFIA]: 2 } });
+    await waitFor(() => expect(mediaUpdates(socket)).not.toHaveLength(0));
+
+    socket.push({
+      type: 'signal',
+      from: SOFIA,
+      fromConnection: 2,
+      to: ME,
+      data: { media: { camera: false, mic: false } },
+    });
+    expect(await screen.findByText('Camera off · Mic off')).toBeInTheDocument();
   });
 
   it('lets me mute and unmute my microphone', async () => {
