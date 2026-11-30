@@ -51,7 +51,7 @@ const SPOTS = {
   ],
 };
 
-// When to reload the play chips and leaderboard after a hand ends. The game service saves the hand
+// When to reload the play chips after a hand ends. The game service saves the hand
 // and sends the results first, which takes well under the first wait when both services are up;
 // the second catches a players service that was slow. If it was down, the game service retries
 // within a minute, and the page reloads again when the window gets focus.
@@ -122,16 +122,12 @@ export function TablePage() {
     onVideo,
   } = useTableSocket(code, playerId);
 
-  // The play chips and the leaderboard come from the players service, which only hears about a
-  // hand after the game service has saved it and sent the results. So once a hand is complete,
-  // load them again (see RESULTS_SYNC_MS) instead of showing the balance from when the page opened.
-  const [boardVersion, setBoardVersion] = useState(0);
+  // Reload the balance after a hand to give the game service time to send the results.
   const reloadBalance = useCallback(() => {
     playersApi
       .get(playerId)
       .then(setPlayer)
       .catch(() => {}); // keep the last balance; the next reload tries again
-    setBoardVersion((version) => version + 1);
   }, [playerId, setPlayer]);
 
   // The last finished hand stays set while the next one is played, so the next hand starting
@@ -532,8 +528,7 @@ export function TablePage() {
           )}
         </div>
 
-        <aside className="table-page__side" aria-label="Leaderboard, gestures and hand rankings">
-          <TableLeaderboard playerId={playerId} version={boardVersion} />
+        <aside className="table-page__side" aria-label="Gestures and hand rankings">
           <GesturePanel
             gestures={gestures}
             showPreview={!video.local}
@@ -740,48 +735,6 @@ function CopyCode({ code }) {
         )}
       </svg>
     </button>
-  );
-}
-
-/** Top players by chips, in the side column under the gestures. */
-function TableLeaderboard({ playerId, version }) {
-  const [rows, setRows] = useState(null); // null while loading, [] when unavailable or empty
-
-  useEffect(() => {
-    let active = true;
-    playersApi
-      .leaderboard()
-      .then((data) => active && setRows(data))
-      // A failed reload keeps the rows already shown; only the first load empties the list.
-      .catch(() => active && setRows((current) => current ?? []));
-    return () => {
-      active = false;
-    };
-  }, [version]);
-
-  if (!rows?.length) return null;
-  return (
-    <section className="panel table-board" aria-labelledby="table-board-title">
-      <h2 id="table-board-title" className="table-board__title">
-        Leaderboard
-      </h2>
-      <ol className="table-board__list">
-        {rows.slice(0, 5).map((row, index) => {
-          const isMe = row.id === playerId;
-          return (
-            <li
-              key={row.id}
-              className={isMe ? 'table-board__row table-board__row--me' : 'table-board__row'}
-              aria-current={isMe ? 'true' : undefined}
-            >
-              <span className="table-board__rank tabular">{index + 1}</span>
-              <span className="table-board__name">{isMe ? 'You' : row.name}</span>
-              <span className="table-board__chips tabular">{formatChips(row.chips)}</span>
-            </li>
-          );
-        })}
-      </ol>
-    </section>
   );
 }
 

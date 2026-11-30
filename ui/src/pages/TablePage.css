@@ -123,7 +123,7 @@
   background: var(--color-card-back-stripe);
 }
 
-/* ---------- Page: the table and action bar, with gestures and leaderboard beside them ---------- */
+/* ---------- Page: the table and action bar, with gestures beside them ---------- */
 
 .table-page__main {
   display: grid;
@@ -156,45 +156,6 @@
 
 .table-page__side .panel {
   padding: var(--space-5);
-}
-
-/* ---------- Leaderboard in the side column ---------- */
-
-.table-board__title {
-  margin-bottom: var(--space-2);
-  font-size: var(--text-section);
-}
-
-.table-board__list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.table-board__row {
-  display: grid;
-  grid-template-columns: 24px 1fr auto;
-  align-items: center;
-  gap: var(--space-3);
-  font-weight: 600;
-}
-
-.table-board__rank {
-  color: var(--color-muted);
-}
-
-.table-board__name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.table-board__row--me .table-board__name,
-.table-board__row--me .table-board__chips {
-  color: var(--color-lime-text);
 }
 
 /* ---------- The table area: the oval felt, with the seats around its rim ---------- */
@@ -672,7 +633,7 @@
   }
 }
 
-/* No room for the side column: the page scrolls, with leaderboard and gestures underneath */
+/* No room for the side column: the page scrolls, with gestures and hand rankings underneath */
 @media (max-width: 960px) {
   .table-page {
     height: auto;
