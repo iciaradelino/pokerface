@@ -1,4 +1,5 @@
 import { EngineError, ErrorCode } from './errors.js';
+import { describeCurrentHand } from './evaluator.js';
 import { ActionType, Phase, legalActions } from './hand.js';
 import { isHandInProgress } from './table.js';
 
@@ -216,16 +217,22 @@ export function publicState(
 }
 
 /**
- * The WebSocket "private" message for one player: their own cards and, on their turn, what they
- * may do. `minRaise` and `maxRaise` are "raise to" amounts (see toEngineAction).
+ * The WebSocket "private" message for one player: their own cards, what they make with them so
+ * far (`hand`, e.g. "Pair of Aces", and `handName`, its row in the hand rankings, e.g. "Pair";
+ * both null once folded or without cards) and, on their turn, what they may do. `minRaise` and
+ * `maxRaise` are "raise to" amounts (see toEngineAction).
  */
 export function privateState(table, playerId) {
   const player = table.hand?.players.find((p) => p.id === playerId);
   const legal = isHandInProgress(table) ? legalActions(table.hand, playerId) : null;
+  const current =
+    player && !player.folded ? describeCurrentHand(player.holeCards, table.hand.board) : null;
   return {
     type: 'private',
     playerId,
     holeCards: player ? [...player.holeCards] : [],
+    hand: current?.description ?? null,
+    handName: current?.name ?? null,
     legalActions: legal ? legal.actions.map((a) => WIRE_NAME[a]) : [],
     toCall: legal ? legal.toCall : 0,
     minRaise: legal ? legal.minRaiseTo : null,

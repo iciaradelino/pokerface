@@ -62,6 +62,16 @@
   color: var(--color-lime);
 }
 
+/* The hand I have right now: a lime frame round the row, the name in dark on lime */
+/* My hand right now: a soft lime wash with a thin edge, enough to find it at a glance */
+.hand-rankings__row--current {
+  margin-inline: -6px;
+  padding: 3px 6px;
+  border-radius: var(--radius-card);
+  background: var(--color-lime-soft);
+  box-shadow: inset 2px 0 0 var(--color-lime);
+}
+
 /* Fixed width for five cards, so every row's cards start in the same place */
 .hand-rankings__cards {
   display: flex;

@@ -24,6 +24,7 @@ function makeTable({ createdBy = ME, seats, paused = true } = {}) {
     smallBlind: 10,
     bigBlind: 20,
     startingStack: 1000,
+    turnSeconds: 45,
     maxSeats: 6,
     createdBy,
     createdAt: '2026-11-12T10:00:00.000Z',
@@ -83,6 +84,7 @@ beforeEach(() => {
   vi.stubGlobal('RTCPeerConnection', FakePeerConnection);
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   clearPlayerId();
   sessionStorage.clear(); // a camera turned off in one test must not stay off in the next
@@ -101,6 +103,8 @@ describe('WaitingRoomPage', () => {
     expect(screen.getByText('1 of 6 seats taken')).toBeInTheDocument();
     expect(screen.getByText('K7QX2M')).toBeInTheDocument();
     expect(screen.getByText('10 / 20')).toBeInTheDocument();
+    expect(screen.getByText('1,000', { selector: 'dd' })).toBeInTheDocument();
+    expect(screen.getByText('0:45', { selector: 'dd' })).toBeInTheDocument();
     expect(screen.getByText('Alex (you)', { selector: 'dd' })).toBeInTheDocument();
 
     const join = fetch.mock.calls.find(([url]) => url.endsWith('/tables/K7QX2M/join'));
@@ -108,6 +112,32 @@ describe('WaitingRoomPage', () => {
   });
 
   const twoSeats = [{ seatIndex: 0, playerId: ME, name: 'Alex', stack: 1000 }, sofiaSeat(1)];
+
+  it('keeps the existing chip countdown available in the waiting room', async () => {
+    const table = makeTable({ seats: [{ ...twoSeats[0], stack: 0 }, twoSeats[1]] });
+    mockServices({ 'POST /tables/K7QX2M/join': () => json(200, { table }) });
+    renderRoom();
+    await seatList();
+    const socket = FakeSocket.latest;
+    socket.open();
+    vi.useFakeTimers();
+    const rebuyAt = new Date(Date.now() + 30_000).toISOString();
+    socket.push({
+      type: 'state',
+      paused: true,
+      seats: [{ ...table.seats[0], status: 'out', rebuyAt }, table.seats[1]],
+    });
+    expect(screen.getByRole('timer')).toHaveTextContent('Get 500 chips in 0:30');
+    expect(startButton()).toBeDisabled();
+
+    socket.push({
+      type: 'state',
+      paused: true,
+      seats: [{ ...table.seats[0], status: 'waiting', stack: 500 }, table.seats[1]],
+    });
+    expect(screen.queryByRole('timer')).not.toBeInTheDocument();
+    expect(startButton()).toBeEnabled();
+  });
 
   it('starts the game for the host with at least 2 players', async () => {
     const fetch = mockServices({

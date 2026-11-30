@@ -11,6 +11,7 @@ import { CardSlot, PlayingCard } from '../components/PlayingCard.jsx';
 import { normalizeCode } from '../tableCode.js';
 import { ActionBar } from '../table/ActionBar.jsx';
 import { HandRankingsPanel, useHandRankingsOpen } from '../table/HandRankings.jsx';
+import { RebuyPanel } from '../table/RebuyPanel.jsx';
 import {
   STAGE_LABELS,
   arrangeSeats,
@@ -213,6 +214,7 @@ export function TablePage() {
   // The live state follows the host role when the host leaves; the table only has the creator.
   const isHost = (live?.host ?? table?.createdBy) === playerId;
   const outOfPlayers = live && !inHand && live.seats.filter((seat) => seat.stack > 0).length < 2;
+  const rebuyAt = live?.seats.find((seat) => seat.playerId === playerId)?.rebuyAt;
 
   async function returnToRoom() {
     setReturning(true);
@@ -490,6 +492,7 @@ export function TablePage() {
                         : state.result?.revealed?.[seat?.playerId]
                     }
                     cardsHidden={cardsHidden}
+                    myHand={seat?.playerId === playerId ? mine?.hand : null}
                     onToggleCards={() => setCardsHidden((hidden) => !hidden)}
                   />
                 ))}
@@ -514,14 +517,14 @@ export function TablePage() {
             </div>
           </section>
 
+          {connection === 'open' && rebuyAt && (
+            <RebuyPanel key={rebuyAt} code={code} playerId={playerId} rebuyAt={rebuyAt} />
+          )}
+
           {outOfPlayers ? (
             <section className="panel table-end" aria-label="Match ended">
               <h2>Not enough players with chips</h2>
-              <p className="muted">
-                {isHost
-                  ? 'At least two players need chips to start another hand.'
-                  : 'Waiting for the host to return everyone to the table lobby.'}
-              </p>
+              <p className="muted">At least two players need chips to start another hand.</p>
             </section>
           ) : (
             <ActionBar
@@ -561,7 +564,11 @@ export function TablePage() {
             onGuideToggle={() => setGuideOpen(!guideOpen)}
           />
           {rankingsOpen && (
-            <HandRankingsPanel id="hand-rankings" onClose={() => setRankingsOpen(false)} />
+            <HandRankingsPanel
+              id="hand-rankings"
+              onClose={() => setRankingsOpen(false)}
+              current={cardsHidden ? null : mine?.handName}
+            />
           )}
         </aside>
       </main>
@@ -584,6 +591,7 @@ function SeatSpot({
   holeCards,
   cardsHidden = false,
   onToggleCards,
+  myHand,
   video,
   gestures,
 }) {
@@ -642,6 +650,12 @@ function SeatSpot({
               >
                 <Icon name={cardsHidden ? 'eyeOff' : 'eye'} size={18} />
               </button>
+            )}
+            {/* What I have so far, under my cards. Hidden with them, so nobody nearby reads it. */}
+            {isMe && myHand && !cardsHidden && (
+              <span className="seat__my-hand" title="Your best hand so far">
+                {myHand}
+              </span>
             )}
           </div>
         )}

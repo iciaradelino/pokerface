@@ -16,8 +16,9 @@ async function enterTable(path, body) {
 
 export const gameApi = {
   /**
-   * settings (all optional): { smallBlind, bigBlind, startingStack, maxSeats }. Defaults are
-   * 5/10 blinds, 1000 chips, 6 seats. Returns the table; its `id` is the 6-character join code.
+   * settings (all optional): { smallBlind, bigBlind, startingStack, maxSeats, turnSeconds }.
+   * Defaults are 5/10 blinds, 1000 chips, 6 seats and 120 seconds per turn.
+   * Returns the table; its `id` is the 6-character join code.
    */
   createTable: (playerId, settings = {}) => enterTable('/tables', { playerId, ...settings }),
   getTable: (id) => game(table(id)),
@@ -49,6 +50,7 @@ export const gameApi = {
   /** Any seated player: deal the next hand now. 409 while a hand is being played. */
   nextHand: (id, playerId) =>
     game(`${table(id)}/next-hand`, { method: 'POST', body: { playerId } }),
+  rebuy: (id, playerId) => game(`${table(id)}/rebuy`, { method: 'POST', body: { playerId } }),
   /** Only the player who created the table may delete it. */
   deleteTable: (id, playerId) =>
     game(`${table(id)}?playerId=${encodeURIComponent(playerId)}`, { method: 'DELETE' }),
