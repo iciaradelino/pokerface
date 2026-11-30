@@ -30,7 +30,13 @@ export {
   legalActions,
   viewHand,
 } from './hand.js';
-export { evaluateBest, evaluateFive, compareScores, Category } from './evaluator.js';
+export {
+  evaluateBest,
+  evaluateFive,
+  compareScores,
+  describeCurrentHand,
+  Category,
+} from './evaluator.js';
 export { buildPots, awardPots } from './pots.js';
 export { createDeck, shuffle, isValidCard, RANKS, SUITS } from './cards.js';
 export { secureRandomInt, seededRandomInt } from './random.js';

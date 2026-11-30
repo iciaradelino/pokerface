@@ -176,3 +176,21 @@ export function evaluateBest(cards) {
   }
   return best;
 }
+
+/**
+ * What a player has right now, from their hole cards and the board so far:
+ * `{ name, description }`, e.g. `{ name: 'Pair', description: 'Pair of Aces' }`. `name` is the
+ * hand's place in the rankings ('Royal Flush' for the best straight flush). Before the flop only
+ * the two hole cards count (a pair, or the high card). Null without cards.
+ */
+export function describeCurrentHand(holeCards, board = []) {
+  if (!Array.isArray(holeCards) || holeCards.length === 0) return null;
+  const cards = [...holeCards, ...board];
+  if (cards.length >= 5) {
+    const { name, description } = evaluateBest(cards);
+    return { name: description === 'Royal Flush' ? description : name, description };
+  }
+  const values = cards.map(rankValue).sort((a, b) => b - a);
+  const category = values[0] === values[1] ? Category.PAIR : Category.HIGH_CARD;
+  return { name: CATEGORY_NAMES[category], description: describe(category, values) };
+}
