@@ -195,7 +195,7 @@ Monitoring is described in the [monitoring decision record](docs/decisions.md). 
 1. Create a profile with a name and colour, and edit, switch or delete it.
 2. Create a private table with your choice of blinds, starting stack and turn time, and invite others with its 6-character code (2–6 players).
 3. See every player's camera around the table, and turn your camera or microphone off.
-4. Play full Texas Hold'em hands: blinds, betting rounds with side pots, showdown and payout, with your current hand shown under your camera and a hand rankings cheat sheet.
+4. Play full Texas Hold'em hands: blinds, betting rounds with side pots, showdown and payout, with your current hand shown under your cards and highlighted in a hand rankings cheat sheet.
 5. Act with gestures or the on-screen buttons; choose whether to show your cards when you lose at showdown.
 6. As the host, start, pause and delete the table, deal hands automatically or by hand, and remove players. If the host leaves, the next player becomes the host.
 7. Get 500 chips again two minutes after running out, and climb the leaderboard. Play chips only, no real money.
