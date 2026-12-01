@@ -66,7 +66,7 @@ Every story below is merged through a reviewed pull request with CI green, and d
 
 ## Review
 
-We held the Sprint Review on 30 Nobermber, with an online call. We showed the product live from its public URL, a change going through the pipeline to production, and the monitoring dashboard with the SLO. The Product Owner accepted all the stories in the Done list.
+We held the Sprint Review on 30 November, with an online call. We showed the product live from its public URL, a change going through the pipeline to production, and the monitoring dashboard with the SLO. The Product Owner accepted all the stories in the Done list.
 
 ## Retrospective
 
