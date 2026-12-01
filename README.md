@@ -2,6 +2,22 @@
 
 Online Texas Hold'em where you play **face to face over webcams** and act with **hand signals** instead of clicking buttons. Reading people (and hiding your own tells) is back in the game.
 
+
+**Live:** [calm-pond-094d13703.4.azurestaticapps.net](https://calm-pond-094d13703.4.azurestaticapps.net)
+
+## Team
+
+| Member | GitHub | Area |
+|---|---|---|
+| Ali | [`Allaawii`](https://github.com/Allaawii) | Gestures |
+| Olivia | [`oliespineira`](https://github.com/oliespineira) | Poker engine |
+| Lara | [`liglesias1`](https://github.com/liglesias1) | Game service |
+| Laura | [`Lauragr9`](https://github.com/Lauragr9) | Players service and video |
+| Iciar | [`iciaradelino`](https://github.com/iciaradelino) | UI |
+| Matteo | [`Inventure72`](https://github.com/Inventure72) | DevOps and monitoring |
+
+Scrum roles: Sprint 0 Iciar (Product Owner) and Matteo (Scrum Master); Sprint 1 Ali and Laura; Sprint 2 Lara and Olivia. See [docs/scrum/](docs/scrum/).
+
 ## Run locally
 
 Our local setup runs two backend services, separate databases in SQL Server, and the React frontend. The players API supports profiles, saved hand results and the leaderboard. The game backend currently provides health checks, and the frontend has a placeholder home page.
@@ -83,7 +99,7 @@ To enable the first deployment:
 2. Add three distinct generated passwords as Actions secrets: `SQL_ADMIN_PASSWORD`, `PLAYERS_DB_PASSWORD` and `GAME_DB_PASSWORD`. Generate a fresh value for each (for example, `printf 'Pf-%s-9!\n' "$(openssl rand -hex 24)"`). Keep the service passwords stable between runs; changing a service password requires rotating the matching SQL user.
 3. Set the Actions variable `AZURE_DEPLOY_ENABLED` to `true` and run **CI** on `main` from the Actions tab. Subsequent pushes to `main` deploy automatically if CI passes. On first publication, GitHub may create the two GHCR packages as private: make `pokerface-players` and `pokerface-game` public, then rerun the failed deploy job. It checks that Azure can pull both images anonymously before creating resources.
 
-The first successful deployment and live URL are tracked in [#2](https://github.com/iciaradelino/pokerface/issues/2). Monitoring is [#16](https://github.com/iciaradelino/pokerface/issues/16).
+The first deployment ran on 24 November ([#2](https://github.com/iciaradelino/pokerface/issues/2)), and the app is live at [calm-pond-094d13703.4.azurestaticapps.net](https://calm-pond-094d13703.4.azurestaticapps.net). Since then every merge to `main` deploys automatically. Monitoring is [#16](https://github.com/iciaradelino/pokerface/issues/16).
 
 After a period of inactivity, Azure may need time to start the services and resume SQL. Before creating profiles or opening tables, the live UI checks service health and retries a 503 response within a two-minute limit. Profile and leaderboard reads also have two minutes; table polling and in-game actions keep the five-second timeout.
 
