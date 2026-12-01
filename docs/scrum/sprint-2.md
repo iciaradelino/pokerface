@@ -84,5 +84,6 @@ We held the Sprint Review on 30 November, with an online call. We showed the pro
 - Work was lost once: #82 was merged into a branch that had already been merged, so it never reached `main` until we rebuilt it in [#98](https://github.com/iciaradelino/pokerface/pull/98).
 - Some documentation was left to the end, and some broke without anyone noticing: the live URL and the team list in the README, and the AI usage table, where blank lines between rows stopped it rendering as a table.
 - Some pull requests mixed several features (for example #100 also contained #99), which made them harder to review.
+- Some AI usage rows were not added in the same pull request as the work. We consider this a minor detail since it didn't affect our coding productivity.
 
 **Agreement for a next sprint:** every pull request targets `main` and its branch is deleted right after merging, and each pull request updates the docs it affects, so nothing is lost and nothing is left to the last day.
