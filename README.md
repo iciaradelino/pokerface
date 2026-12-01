@@ -18,9 +18,51 @@ Online Texas Hold'em where you play **face to face over webcams** and act with *
 
 Scrum roles: Sprint 0 Iciar (Product Owner) and Matteo (Scrum Master); Sprint 1 Ali and Laura; Sprint 2 Lara and Olivia. See [docs/scrum/](docs/scrum/).
 
+## Architecture
+
+```mermaid
+flowchart LR
+  browser["Browser<br/>React UI, gestures with MediaPipe, WebRTC video"]
+  gh["GitHub Actions<br/>CI, then deploy with OIDC"]
+  ghcr["GitHub Container Registry<br/>images tagged with the commit SHA"]
+  subgraph azure["Azure resource group rg-sdd-3a-g5"]
+    ui["Static Web App<br/>sdd-3a-g5-ui"]
+    subgraph env["Container Apps environment sdd-3a-g5-env, Consumption, 0 to 1 replica"]
+      players["players service<br/>sdd-3a-g5-players<br/>Node.js + Express"]
+      game["game service<br/>sdd-3a-g5-game<br/>Express, WebSocket, poker engine"]
+    end
+    subgraph sql["Azure SQL server sdd-3a-g5-sql, serverless with auto-pause"]
+      pdb[("sdd-3a-g5-players-db")]
+      gdb[("sdd-3a-g5-game-db")]
+    end
+    logs["Log Analytics sdd-3a-g5-logs<br/>workbook and SLO query"]
+  end
+  browser -- "static files" --> ui
+  browser -- "HTTPS, CORS limited to the UI" --> players
+  browser -- "HTTPS actions and WebSocket state" --> game
+  browser -. "WebRTC video, peer to peer, signalling relayed by game" .-> browser
+  game -- "HTTP with timeout: join check, hand results" --> players
+  players --> pdb
+  game --> gdb
+  players -. "one log line per request" .-> logs
+  game -. "one log line per request" .-> logs
+  gh -- "push images" --> ghcr
+  ghcr -- "pull image" --> players
+  ghcr -- "pull image" --> game
+  gh -- "Bicep deployment and UI upload" --> azure
+```
+
+- **Two services, two databases.** `players` owns profiles, chip balances, hand results and the leaderboard. `game` owns tables, seats and finished hands, runs the poker engine, and pushes the live table to the browsers over a WebSocket. Neither service reads the other's database: `game` calls `players` over HTTP when someone joins and to deliver each hand's results ([decisions](docs/decisions.md)).
+- **One replica.** A hand in progress lives in the game service's memory, so each Container App runs at most one replica and scales to zero when idle. Tables, stacks and finished hands are in SQL and survive a restart; only a hand in progress is lost.
+- **The browser talks to both services directly.** The UI is static files; CORS and the WebSocket `Origin` check accept only the Static Web App's address.
+- **Video and gestures stay in the browser.** Gestures are recognised locally and only the resulting action is sent. Video goes peer to peer with WebRTC, using a public STUN server; the game service only relays the connection set-up messages.
+- **Locally**, `docker compose up` runs the same two services with SQL Server in a container instead of Azure SQL, and the UI on `nginx`.
+
+The data model of both databases is in [docs/data-model.md](docs/data-model.md), and code locations in the [architecture guide](docs/architecture.md).
+
 ## Run locally
 
-Our local setup runs two backend services, separate databases in SQL Server, and the React frontend. The players API supports profiles, saved hand results and the leaderboard. The game backend currently provides health checks, and the frontend has a placeholder home page.
+The local setup runs the whole product: both services, each with its own database in a SQL Server container, and the React UI. You can create a profile, open a table, invite players with its code in other browser windows and play full hands.
 
 You need Docker Desktop running and Node.js 22+. On Apple Silicon, enable Rosetta emulation in Docker Desktop and give Docker at least 4 GB of memory.
 
@@ -91,17 +133,26 @@ docker compose exec -T game node --input-type=module < scripts/check-database.mj
 
 ### Azure deployment
 
-Pokerface deploys to `rg-sdd-3a-g5` in IE's Azure subscription (West Europe). The [Bicep templates](infra/) create two Container Apps, two serverless SQL databases, a Static Web App, and the Container Apps logging workspace. CI runs first, then the deploy job builds and publishes SHA-tagged images, deploys the app, and checks both health endpoints and the UI.
+Pokerface runs in `rg-sdd-3a-g5` in IE's Azure subscription (West Europe). Everything is created by the pipeline from the [Bicep templates](infra/); nothing is changed by hand. [`infra/foundation.bicep`](infra/foundation.bicep) creates the Log Analytics workspace, the monitoring workbook, the Container Apps environment, the SQL server with the two serverless databases, and the Static Web App. [`infra/apps.bicep`](infra/apps.bicep) creates the two Container Apps with their images, database connection strings and the UI's address.
 
-To enable the first deployment:
+On every push to `main`, after CI passes, the deploy job ([`deploy.yml`](.github/workflows/deploy.yml), [`infra/deploy.sh`](infra/deploy.sh)):
 
-1. Wait for IE to confirm that `sdd-3a-g5-github` can deploy to our resource group and trusts `iciaradelino/pokerface` on `main`. Add its client, tenant and subscription IDs as GitHub Actions secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID`. This uses OIDC, so there is no Azure client password.
-2. Add three distinct generated passwords as Actions secrets: `SQL_ADMIN_PASSWORD`, `PLAYERS_DB_PASSWORD` and `GAME_DB_PASSWORD`. Generate a fresh value for each (for example, `printf 'Pf-%s-9!\n' "$(openssl rand -hex 24)"`). Keep the service passwords stable between runs; changing a service password requires rotating the matching SQL user.
-3. Set the Actions variable `AZURE_DEPLOY_ENABLED` to `true` and run **CI** on `main` from the Actions tab. Subsequent pushes to `main` deploy automatically if CI passes. On first publication, GitHub may create the two GHCR packages as private: make `pokerface-players` and `pokerface-game` public, then rerun the failed deploy job. It checks that Azure can pull both images anonymously before creating resources.
+1. Builds both service images and pushes them to GHCR, tagged with the commit SHA.
+2. Signs in to Azure with OIDC as the group's identity `sdd-3a-g5-github` (no Azure password is stored).
+3. Deploys `foundation.bicep`, creates each service's SQL login with access to its own database only (`infra/init-sql.mjs`, through a firewall rule that is removed afterwards), then deploys `apps.bicep`. Each service applies its own migrations when it starts.
+4. Builds the UI with the two service URLs and uploads it to the Static Web App.
+5. Runs [`scripts/smoke.mjs`](scripts/smoke.mjs) against the live site for up to four minutes: both `/health` endpoints must return 200 with the database OK and the new commit's SHA as their version, and the UI must load. Otherwise the run fails.
 
-The first deployment ran on 24 November ([#2](https://github.com/iciaradelino/pokerface/issues/2)), and the app is live at [calm-pond-094d13703.4.azurestaticapps.net](https://calm-pond-094d13703.4.azurestaticapps.net). Since then every merge to `main` deploys automatically. Monitoring is [#16](https://github.com/iciaradelino/pokerface/issues/16).
+To reproduce the setup in another resource group:
 
-After a period of inactivity, Azure may need time to start the services and resume SQL. Before creating profiles or opening tables, the live UI checks service health and retries a 503 response within a two-minute limit. Profile and leaderboard reads also have two minutes; table polling and in-game actions keep the five-second timeout.
+1. Create an identity that GitHub can use through OIDC for this repository's `main` branch, with Contributor on the resource group. Add its IDs as the Actions secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID`.
+2. Add three different generated passwords as the Actions secrets `SQL_ADMIN_PASSWORD`, `PLAYERS_DB_PASSWORD` and `GAME_DB_PASSWORD`, for example with `printf 'Pf-%s-9!\n' "$(openssl rand -hex 24)"`. Keep the service passwords stable: changing one requires rotating the matching SQL user.
+3. Change the resource group and prefix in `infra/deploy.sh`, `infra/*.bicep` and `deploy.yml` if they are not `rg-sdd-3a-g5` and `sdd-3a-g5`.
+4. Set the Actions variable `AZURE_DEPLOY_ENABLED` to `true` and run **CI** on `main` from the Actions tab. On the first run, make the GHCR packages `pokerface-players` and `pokerface-game` public and rerun the deploy job: it checks that Azure can pull them anonymously before creating anything.
+
+Our first deployment ran on 24 November ([#2](https://github.com/iciaradelino/pokerface/issues/2)), and every merge to `main` has been deployed the same way since.
+
+After a period without players, Azure needs time to start the services and resume SQL. The live UI checks service health first and retries a 503 for up to two minutes before creating profiles or opening tables. Table polling and in-game actions keep a five-second timeout.
 
 ### Monitoring
 
@@ -111,7 +162,7 @@ The game action SLO is **99% of eligible `POST /tables/:id/actions` requests ret
 
 To check monitoring after deployment, play a hand on the live site and wait for the request logs to arrive. In the workspace, run [requests.kql](infra/monitoring/requests.kql) followed by `Requests | take 20`. Check that both services appear in the workbook and that the game action SLO shows the action requests. Health probes, WebSocket upgrades and CORS preflights are excluded.
 
-See the [architecture guide](docs/architecture.md) for code locations, plus our [Definition of Done](docs/scrum/definition-of-done.md) and [Sprint 0 record](docs/scrum/sprint-0.md).
+Monitoring is described in the [monitoring decision record](docs/decisions.md). The Scrum records are in [docs/scrum/](docs/scrum/): the [Definition of Done](docs/scrum/definition-of-done.md) and one file per sprint.
 
 ## Core experience
 
@@ -119,7 +170,7 @@ See the [architecture guide](docs/architecture.md) for code locations, plus our 
 - Your camera is always pointed at you. Others can see your face while you decide, just like a real table.
 - You act with gestures that the app recognizes from your camera feed. Your hole cards are only visible on your own screen.
 
-## Gestures (initial set)
+## Gestures
 
 | Action    | Gesture                          | Real-table equivalent      |
 |-----------|----------------------------------|----------------------------|
@@ -134,30 +185,29 @@ See the [architecture guide](docs/architecture.md) for code locations, plus our 
 
 ## How it works
 
-- **Video:** WebRTC between players. Peer-to-peer mesh is fine for up to 6 players; switch to an SFU (e.g. LiveKit) if tables get bigger.
-- **Gesture recognition:** runs in the browser (MediaPipe Hands / Gesture Recognizer). Only the recognized action is sent to the server, never the video.
-- **Game server:** authoritative. It holds the deck, deals, validates actions and turn order, and pushes state to clients over WebSockets. Clients never receive other players' hole cards.
-- **Frontend:** we will build the web app with React + Vite and Canvas/CSS for the table, so no install is needed.
+- **Video:** WebRTC between the players' browsers, a peer-to-peer mesh that works for up to 6 players. Connection set-up messages go through the game service's WebSocket; the video itself never reaches our servers.
+- **Gesture recognition:** runs in the browser with MediaPipe's Gesture Recognizer. Only the recognised action is sent to the server, never the video. A short tutorial lets each player practise the gestures.
+- **Game server:** authoritative. The game service holds the deck, deals, validates every action and the turn order, runs a turn timer (chosen by the host, 15 seconds to 5 minutes), and pushes the table to every player over a WebSocket. Clients never receive other players' hole cards.
+- **Frontend:** React + Vite, built to static files and served by Azure Static Web Apps.
 
-## MVP scope
+## What you can do
 
-1. Create / join a private table with a link (2–6 players).
-2. Camera tiles laid out around a central table.
-3. Full Hold'em hand loop: blinds, deal, betting rounds, showdown, pot payout.
-4. Gesture detection for check, call, fold, raise, with hold-to-confirm and button fallback.
-5. Play chips only, no real money.
+1. Create a profile with a name and colour, and edit, switch or delete it.
+2. Create a private table with your choice of blinds, starting stack and turn time, and invite others with its 6-character code (2–6 players).
+3. See every player's camera around the table, and turn your camera or microphone off.
+4. Play full Texas Hold'em hands: blinds, betting rounds with side pots, showdown and payout, with your current hand shown under your camera and a hand rankings cheat sheet.
+5. Act with gestures or the on-screen buttons; choose whether to show your cards when you lose at showdown.
+6. As the host, start, pause and delete the table, deal hands automatically or by hand, and remove players. If the host leaves, the next player becomes the host.
+7. Get 500 chips again two minutes after running out, and climb the leaderboard. Play chips only, no real money.
 
 ## Later ideas
 
-- Short gesture tutorial / calibration before the first hand.
-- Highlight the active player's tile, with a turn timer around it.
-- Reactions (emoji gestures), spectator mode, hand history.
+- Reactions (emoji gestures), spectator mode and hand history.
 - Custom gesture mapping per player.
+- Keeping a hand in progress through a restart, so deploys can switch revisions without stopping a game.
 
-## Risks & open questions
+## Known limitations
 
-- **Detection reliability** across lighting, camera angles and skin tones: needs testing early.
-- **Latency/bandwidth** with many video streams on weak connections.
-- **Cheating:** players at the same location, or a second screen. Accepted for friends' games.
-- **Privacy:** camera permissions, no recording by default.
-- **Legal:** real-money play would mean gambling regulation, so it stays out of scope.
+- **Detection reliability** depends on lighting and camera angle; the buttons are always there as a fallback.
+- **Video on restrictive networks** can fail to connect, because we only use a public STUN server and no TURN relay.
+- **A deploy or a scale to zero ends the hand in progress** (tables, stacks and finished hands are kept). See the game service architecture decision.

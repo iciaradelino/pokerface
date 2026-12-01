@@ -1,6 +1,6 @@
 # Pokerface: Team Plan
 
-**Deadline:** 24 Nov 23:59, commit tagged `submission` on `main`. **Sprint Review:** 25–26 Nov. Assignment 2 is due 22 Nov at the same time, so keep the scope small.
+**Deadline:** 1 Dec 23:59, commit tagged `submission` on `main` (first 24 Nov; extended because the pipeline could only reach Azure from 24 Nov, see [sprint-2.md](scrum/sprint-2.md)). **Sprint Review:** planned for 25–26 Nov, held on 30 Nov. Assignment 2 was due 22 Nov, so we kept the scope small.
 **Priorities:** a small product that works, is tested, deploys itself and is monitored. Keep `main` deployable. Gestures and video come after the graded basics.
 
 ## 1. Product and architecture
@@ -70,32 +70,32 @@ Everyone adds their own AI-assisted work to `AI_USAGE.md` and reviews others' PR
 
 | Sprint | PO | SM |
 |---|---|---|
-| 0 | _M5_ | _M6_ |
-| 1 | _M1_ | _M4_ |
-| 2 | _M3_ | _M2_ |
+| 0 | Iciar (M5) | Matteo (M6) |
+| 1 | Ali (M1) | Laura (M4) |
+| 2 | Lara (M3) | Olivia (M2) |
 
 ## 3. Timeline
 
 **Sprint 0 (4–10 Nov): setup**
-- [ ] Team repo shared with the professor. Branch protection on `main`: PR, 1 approval, CI green.
-- [ ] GitHub Project with user stories + acceptance criteria. `definition-of-done.md` (§5).
-- [ ] Agree on contracts (§6) and the repo layout (§7).
-- [ ] `docker compose up` brings everything up, and both `/health` endpoints return 200.
-- [ ] GitHub Actions configured to use the group's Azure managed identity.
+- [x] Team repo shared with the professor. Branch protection on `main`: PR, 1 approval, CI green.
+- [x] GitHub Project with user stories + acceptance criteria. `definition-of-done.md` (§5).
+- [x] Agree on contracts (§6) and the repo layout (§7).
+- [x] `docker compose up` brings everything up, and both `/health` endpoints return 200.
+- [x] GitHub Actions configured to use the group's Azure managed identity (done 24 Nov, once IE added the federated credential).
 
 **Sprint 1 (11–18 Nov): pipeline, then the first feature end to end**
-- [ ] **Days 1–2: Hello World deployed to Azure by the pipeline.** Nothing else gets merged until this works.
-- [ ] Player CRUD live on Azure.
-- [ ] Engine tests pass for a full hand, side pots included.
-- [ ] A full hand played with buttons between 2 browsers on Azure, with results sent to `players`.
-- [ ] Join-call failure handled. 70% coverage enforced in CI.
+- [x] **Days 1–2: Hello World deployed to Azure by the pipeline.** Nothing else gets merged until this works. (Done 24 Nov, in Sprint 2: IE's group identity was not usable before; see [sprint-1.md](scrum/sprint-1.md) and [sprint-2.md](scrum/sprint-2.md).)
+- [x] Player CRUD live on Azure (24 Nov).
+- [x] Engine tests pass for a full hand, side pots included.
+- [x] A full hand played with buttons between 2 browsers on Azure, with results sent to `players` (24 Nov; locally in Sprint 1).
+- [x] Join-call failure handled. 70% coverage enforced in CI.
 
-**Sprint 2 (19–24 Nov): MVP, monitoring, docs**
-- [ ] Gestures drive real turns. Leaderboard.
-- [ ] WebRTC tiles. **Drop them if the deadline is at risk.**
-- [ ] Dashboard + SLO query. Partial failure tested both ways.
-- [ ] All docs (§4). README has the live URL + team list.
-- [ ] **24 Nov:**
+**Sprint 2 (19–30 Nov, extended with the deadline): MVP, monitoring, docs**
+- [x] Gestures drive real turns. Leaderboard.
+- [x] WebRTC tiles. **Drop them if the deadline is at risk.**
+- [x] Dashboard + SLO query. Partial failure tested both ways.
+- [x] All docs (§4). README has the live URL + team list.
+- [ ] **1 Dec (first 24 Nov):**
   - Tag `submission`.
   - One member submits the URL + SHA on Blackboard.
   - **Every member** submits their own contribution statement (their PRs, roles held, % per member).
@@ -109,40 +109,40 @@ Everyone adds their own AI-assisted work to `AI_USAGE.md` and reviews others' PR
 ## 4. Grading checklist
 
 **Containers and code**
-- [ ] Dockerfile per service: no `COPY . .`, no secrets/.env, pinned dependencies, non-root user.
-- [ ] Compose brings the system up from a clean clone: SQL Server 2022 with 1 DB per service, `db/init.sql` one-off service, UI on `nginx:alpine` (folder mounted).
-- [ ] Numbered migrations applied on startup, recorded in `schema_migrations`, never edited after they're applied.
-- [ ] `/health`: `200 {"status":"ok","db":"ok","version":"<sha>"}` if the DB can be read and written, otherwise `503`.
-- [ ] One log line per request (method, path, status, duration), INFO level, no bodies.
-- [ ] DB retries with backoff (a paused DB returns error 40613 for up to ~1 min).
-- [ ] Timeout + clear error on every call to the other service.
+- [x] Dockerfile per service: no `COPY . .`, no secrets/.env, pinned dependencies, non-root user.
+- [x] Compose brings the system up from a clean clone: SQL Server 2022 with 1 DB per service, `db/init.sql` one-off service, UI on `nginx:alpine` (folder mounted).
+- [x] Numbered migrations applied on startup, recorded in `schema_migrations`, never edited after they're applied.
+- [x] `/health`: `200 {"status":"ok","db":"ok","version":"<sha>"}` if the DB can be read and written, otherwise `503`.
+- [x] One log line per request (method, path, status, duration), INFO level, no bodies.
+- [x] DB retries with backoff (a paused DB returns error 40613 for up to ~1 min).
+- [x] Timeout + clear error on every call to the other service.
 
 **Azure**
-- [ ] All resources in `rg-sdd-<class>-g<N>`, with names prefixed `sdd-<class>-g<N>`: `-players`, `-game`, `-sql`, `-players-db`, `-game-db`, `-ui`, `-env`.
-- [ ] At most:
+- [x] All resources in `rg-sdd-<class>-g<N>`, with names prefixed `sdd-<class>-g<N>`: `-players`, `-game`, `-sql`, `-players-db`, `-game-db`, `-ui`, `-env`.
+- [x] At most:
   - 2 Container Apps (Consumption, min 0 / max 1 replica).
   - 2 serverless SQL DBs (Gen5, 0.5–1 vCore, shortest auto-pause, 2 GB, locally redundant backups).
   - 1 Static Web App.
-- [ ] One SQL login per service, with access to its own DB only. Firewall allows Azure services.
-- [ ] Use the **group's** managed identity through GitHub OIDC. Config only through environment variables and secrets. No manual changes after setup. No other Azure services or platforms.
+- [x] One SQL login per service, with access to its own DB only. Firewall allows Azure services.
+- [x] Use the **group's** managed identity through GitHub OIDC. Config only through environment variables and secrets. No manual changes after setup. No other Azure services or platforms.
 
 **CI/CD**
-- [ ] CI on every PR and push: lint, format check, tests with coverage (fail below 70%), image build. Uses a SQL Server container, **never the Azure DB**.
-- [ ] CD on merge to `main`:
+- [x] CI on every PR and push: lint, format check, tests with coverage (fail below 70%), image build. Uses a SQL Server container, **never the Azure DB**.
+- [x] CD on merge to `main`:
   - Push SHA-tagged images to GHCR.
   - Deploy both services + UI only if CI passed.
   - Apply migrations.
   - Fail the run if `/health` isn't 200 in time.
-- [ ] Credited extras: Bicep, release tags, blue-green/canary with revisions, smoke test against the live URL.
+- [x] Credited extras: Bicep and a smoke test against the live URL. Not done: release tags, and blue-green/canary with revisions (see Not done in [sprint-2.md](scrum/sprint-2.md)).
 
 **Monitoring:** request logs in Log Analytics; a dashboard with request count, error rate and response time; an SLO with its query, e.g. *99% of `POST /tables/{id}/actions` < 300 ms over 7 days*.
 
 **Docs**
-- [ ] `README.md`: product, live URL, architecture diagram matching the deployment, run locally, tests, Azure setup, team with GitHub usernames.
-- [ ] `docs/decisions.md`: 4–6 records (context, decision, alternatives, consequences).
-- [ ] `docs/data-model.md`: diagram matching the migrations.
-- [ ] `docs/scrum/`: DoD + `sprint-0/1/2.md`.
-- [ ] `AI_USAGE.md`.
+- [x] `README.md`: product, live URL, architecture diagram matching the deployment, run locally, tests, Azure setup, team with GitHub usernames.
+- [x] `docs/decisions.md`: 4–6 records (context, decision, alternatives, consequences).
+- [x] `docs/data-model.md`: diagram matching the migrations.
+- [x] `docs/scrum/`: DoD + `sprint-0/1/2.md`.
+- [x] `AI_USAGE.md`.
 
 **Secrets:** none in the repo or its history. If one leaks, within 24 h:
 - Rotate it if we created it, or tell the professor if they provided it.
